@@ -2278,6 +2278,63 @@ async function linkTelegramToWebCabinet(chatId, uid, from, codeOrToken) {
   );
 }
 
+async function confirmWebLoginWithToken(chatId, uid, from, token) {
+  const uidStr = String(uid);
+  const websiteApiUrl = clean(process.env.WEBSITE_API_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://cxrnermusic.vercel.app').replace(/\/+$/, '');
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+
+  try {
+    const res = await fetch(`${websiteApiUrl}/api/auth/telegram/confirm`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': 'cxner-music-bot/1.0'
+      },
+      body: JSON.stringify({
+        token: clean(token),
+        telegram_id: uidStr,
+        username: clean(from?.username || ''),
+        first_name: clean(from?.first_name || '')
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data && data.ok) {
+      await sendText(
+        chatId,
+        '✅ <b>Вход на сайт CXRNER MUSIC подтверждён!</b>\n\n' +
+        'Возвращайтесь в браузер — ваш кабинет откроется автоматически через пару секунд.',
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '🌐 Открыть кабинет на сайте', url: `${websiteApiUrl}/dashboard` }],
+              [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+            ]
+          }
+        }
+      );
+      return;
+    }
+
+    const errText = clean(data?.error || 'Не удалось подтвердить вход. Запросите новую ссылку на сайте.');
+    await sendText(
+      chatId,
+      `❌ <b>Ошибка входа на сайт</b>\n\n${esc(errText)}`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🌐 Перейти ко входу', url: `${websiteApiUrl}/auth/login` }]
+          ]
+        }
+      }
+    );
+  } catch (err) {
+    await sendText(
+      chatId,
+      '❌ <b>Не удалось связаться с сервером сайта.</b> Попробуйте ещё раз через пару секунд.'
+    );
+  }
+}
+
 function keyboardCabinet() {
   return { inline_keyboard: [
     ...(hasValidWebAppUrl() ? [[{ text: '📱 Открыть Mini App', web_app: { url: webAppLaunchUrl() }, style: 'primary' }]] : []),
@@ -7411,6 +7468,10 @@ async function onMessage(msg) {
   if (/^\/link_[A-Za-z0-9_-]+$/i.test(trimmedText)) {
     const code = trimmedText.replace(/^\/link_/i, '').trim();
     await linkTelegramToWebCabinet(chatId, uid, msg.from, code);
+    return;
+  }
+  if (parsedCmd && parsedCmd.command === '/start' && /^weblogin_/i.test(parsedCmd.arg)) {
+    await confirmWebLoginWithToken(chatId, uid, msg.from, parsedCmd.arg);
     return;
   }
   if (parsedCmd && parsedCmd.command === '/start' && /^(?:link_|cx[-_]?)/i.test(parsedCmd.arg)) {
