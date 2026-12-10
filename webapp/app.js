@@ -837,7 +837,7 @@
       ['Название', `${fd.get('name') || ''} ${fd.get('subname') ? `(${fd.get('subname')})` : ''}`],
       ['Жанр / Язык', `${fd.get('genre') || '—'} / ${fd.get('meta_lang') || 'Русский'}`],
       ['Дата релиза', fd.get('date')],
-      ['Publisher', fd.get('publisher') || 'Team i8 Music'],
+      ['Publisher', 'CXRNER MUSIC'],
       ['Артист', fd.get('nick')],
       ['Треков', String(wizV4.tracks.length)],
     ];
@@ -2369,7 +2369,7 @@
             meta_lang: fd.get('meta_lang') || 'Русский',
             genre: fd.get('genre'),
             date: fd.get('date'),
-            publisher: fd.get('publisher') || 'Team i8 Music',
+            publisher: 'CXRNER MUSIC',
             copyright_c: fd.get('copyright_c') || '',
             copyright_p: fd.get('copyright_p') || '',
             nick: fd.get('nick'),
