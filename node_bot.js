@@ -6679,6 +6679,8 @@ async function onMessage(msg) {
 
   if (await handleModerationReplyMessage(msg)) return;
   if (await handleBroadcastMessage(msg)) return;
+  const isModGroupEarly = Number(chatId) === Number(MOD_CHAT);
+  if (!isModGroupEarly && await getDist4().handleV4Message(msg)) return;
   if (!(text && (isDirectSyncCodeText(text) || (Number(linkAwaitSessions[uid] || 0) > 0 && (Date.now() - Number(linkAwaitSessions[uid] || 0)) < 300000)))) {
   }
   if (!text) return;
@@ -6715,7 +6717,6 @@ async function onMessage(msg) {
   }
 
   if (isModGroup && await getDist4().handleV4ModerationReply(msg)) return;
-  if (!isModGroup && await getDist4().handleV4Message(msg)) return;
 
   if (await handleCoverMessage(msg)) return;
   if (await handlePromoMessage(msg)) return;
