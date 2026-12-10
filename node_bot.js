@@ -6,6 +6,33 @@ const http = require('node:http');
 const dns = require('node:dns');
 const crypto = require('node:crypto');
 const { execSync } = require('node:child_process');
+const { createDistribution4, normalizeRelease4 } = require('./lib/distribution4');
+
+let _dist4Instance = null;
+function getDist4() {
+  if (!_dist4Instance) {
+    _dist4Instance = createDistribution4({
+      tg,
+      db,
+      saveDB: saveDb,
+      ce,
+      ebtn,
+      STATUS,
+      STATUS_TEXT,
+      STATUS_EMOJI_HTML,
+      MOD_CHAT,
+      moderationPayload,
+      supabaseRequest,
+      supabasePatchFormByRelease,
+      syncModerationMirror,
+      saveModDb,
+      submitReleaseToModeration,
+      getBotToken: () => TOKEN,
+      isUserVerified: (uid) => Boolean(db && db._verified && db._verified[String(uid)]),
+    });
+  }
+  return _dist4Instance;
+}
 
 const ROOT = __dirname;
 const CFG = loadJson('deploy_config.json', {});
@@ -3925,9 +3952,11 @@ async function submitReleaseToModeration(user, uid, releaseData, source = 'mini_
   const reuseExisting = Number.isInteger(options.existing_idx) && options.existing_idx >= 0 && db[uid][options.existing_idx];
   const idx = reuseExisting ? options.existing_idx : db[uid].length;
   const submissionTime = clean(releaseData?.submission_time) || new Date().toISOString();
+  const isV4 = Boolean(releaseData && (releaseData.release_version === '4.0' || Array.isArray(releaseData.tracks)));
+  const baseV4 = isV4 ? normalizeRelease4(releaseData, db, uid, user) : releaseData;
   const rel = {
     ...(reuseExisting ? db[uid][idx] : {}),
-    ...releaseData,
+    ...baseV4,
     release_idx: idx,
     status: STATUS.ON_UPLOAD,
     source,
@@ -3943,12 +3972,16 @@ async function submitReleaseToModeration(user, uid, releaseData, source = 'mini_
     if (formId) rel.supabase_form_id = formId;
   }
 
-  let orig = fmtForm(user, uid, rel);
-  let moderationText = buildModerationText(uid, { ...rel, moderation_original_text: orig });
+  let orig = isV4 ? getDist4().formatV4ModerationCard(rel, user, uid) : fmtForm(user, uid, rel);
+  let moderationText = isV4 ? orig : buildModerationText(uid, { ...rel, moderation_original_text: orig });
   if (moderationText.length > MODERATION_TEXT_MAX) {
     orig = buildCompactModerationOriginal(user, uid, rel);
     moderationText = buildModerationText(uid, { ...rel, moderation_original_text: orig });
   }
+
+  const modKeyboard = isV4
+    ? getDist4().moderationV4Keyboard(uid, idx, rel)
+    : moderationKeyboard(uid, idx, { ...rel, moderation_pinned: true });
 
   let sent;
   try {
@@ -3956,7 +3989,7 @@ async function submitReleaseToModeration(user, uid, releaseData, source = 'mini_
       text: moderationText,
       parse_mode: 'HTML',
       disable_web_page_preview: true,
-      reply_markup: moderationKeyboard(uid, idx, { ...rel, moderation_pinned: true })
+      reply_markup: modKeyboard
     }));
   } catch (e) {
     const msg = clean(e?.message || e);
@@ -3987,6 +4020,7 @@ async function submitReleaseToModeration(user, uid, releaseData, source = 'mini_
   }
 
   rel.moderation_message_id = sent.message_id;
+  rel.moderation_card_message_id = sent.message_id;
   rel.moderation_original_text = orig;
   const pinRes = await pinModerationMessageNow(sent.message_id, { immediateRetry: true, disableNotification: true });
   rel.moderation_pinned = !!pinRes.ok;
@@ -3994,6 +4028,13 @@ async function submitReleaseToModeration(user, uid, releaseData, source = 'mini_
   if (reuseExisting) db[uid][idx] = rel;
   else db[uid].push(rel);
   saveDb();
+
+  if (isV4) {
+    await getDist4().deliverV4FilesToModeration(rel, { cardMessageId: sent.message_id }).catch((e) => {
+      console.error('[MODERATION] deliverV4FilesToModeration error:', clean(e?.message || e));
+    });
+    await getDist4().syncV4ToSupabase(uid, rel, user).catch(() => {});
+  }
 
   if (!pinRes.ok) {
     await refreshModerationMessage(uid, idx, rel, sent.message_id).catch(() => {});
@@ -4262,9 +4303,8 @@ function parseYesNoText(value) {
 }
 
 async function startTextForm(chatId, uid, user) {
-  createFormSession(uid, user);
-  await sendText(chatId, `${ce('docLines', '🧾')} Анкета релиза запущена.\n\nЗаполняйте шаги по очереди.\nДля отмены в любой момент: /cancel`);
-  await sendFormStep(chatId, uid);
+  resetFormSession(uid);
+  await getDist4().startV4ReleaseFlow(chatId, uid, user);
 }
 
 async function handleFormTextMessage(msg) {
@@ -7617,6 +7657,9 @@ async function onMessage(msg) {
     return;
   }
 
+  if (isModGroup && await getDist4().handleV4ModerationReply(msg)) return;
+  if (!isModGroup && await getDist4().handleV4Message(msg)) return;
+
   if (await handleCoverMessage(msg)) return;
   if (await handlePromoMessage(msg)) return;
 
@@ -7759,12 +7802,13 @@ async function onCallback(query) {
   const data = clean(query.data);
   const chatId = query?.message?.chat?.id;
   if (!data || !chatId) return;
-  const deferAnswer = /^(?:m_|cr001_|cold_rush_|broadcast_)/.test(data);
+  const deferAnswer = /^(?:m_|cr001_|cold_rush_|broadcast_|d4_)/.test(data);
   if (!deferAnswer) {
     try { await tg('answerCallbackQuery', { callback_query_id: query.id }, { noRateLimitRetry: true }); } catch {}
   }
 
   if (await handleBroadcastCallback(query, data)) return;
+  if (await getDist4().handleV4Callback(query, data)) return;
   if (await handleFormCallback(query, data)) return;
   if (await handlePromoCallback(query, data)) return;
   if (await handleColdRushCallback(query, data)) return;
@@ -9011,19 +9055,56 @@ function startStaticServer() {
             sendJson(res, 429, { ok: false, duplicate: true, error: 'Анкета уже отправлена. Подожди несколько секунд.' });
             return;
           }
-          const validation = validateForm(parsed.form, parsed);
-          if (validation.errors.length) {
-            sendJson(res, 422, { ok: false, error: validation.errors.slice(0, 8).join('; '), errors: validation.errors });
-            return;
+          const isV4Payload = parsed.form.release_version === '4.0' || Array.isArray(parsed.form.tracks);
+          let releaseSubmitData;
+          if (isV4Payload) {
+            const norm4 = normalizeRelease4(parsed.form, db, uid, check.user);
+            if (!norm4.name) {
+              sendJson(res, 422, { ok: false, error: 'Название релиза обязательно' });
+              return;
+            }
+            releaseSubmitData = norm4;
+          } else {
+            const validation = validateForm(parsed.form, parsed);
+            if (validation.errors.length) {
+              sendJson(res, 422, { ok: false, error: validation.errors.slice(0, 8).join('; '), errors: validation.errors });
+              return;
+            }
+            releaseSubmitData = validation.data;
           }
-          const out = await submitReleaseToModeration(check.user, uid, validation.data, 'mini_app');
+          const out = await submitReleaseToModeration(check.user, uid, releaseSubmitData, 'mini_app');
           await supabaseUpsertCabinetUser(uid, check.user, true);
-          console.info(`[WEBAPP_API] release stored: user_id=${uid} idx=${out?.idx ?? '-'} name=${sanitizeText(validation.data.name || '', 80)}`);
-          sendJson(res, 200, { ok: true, user_id: uid, idx: out?.idx ?? null, duplicate: Boolean(out?.duplicate), moderation_message_id: out?.rel?.moderation_message_id ?? null });
+          console.info(`[WEBAPP_API] release stored: user_id=${uid} idx=${out?.idx ?? '-'} name=${sanitizeText(releaseSubmitData.name || '', 80)}`);
+          sendJson(res, 200, { ok: true, user_id: uid, idx: out?.idx ?? null, release_code: out?.rel?.release_code || null, duplicate: Boolean(out?.duplicate), moderation_message_id: out?.rel?.moderation_message_id ?? null });
         }).catch((error) => {
           console.error('[WEBAPP_API] submit failed:', clean(error?.message || error));
           sendJson(res, 500, { ok: false, error: 'internal_error', detail: clean(error?.message || error) });
         });
+        return;
+      }
+      if (u.pathname === '/api/webapp/v4/directory' && (req.method === 'GET' || req.method === 'POST')) {
+        if (req.method === 'GET') {
+          const initData = clean(req.headers['x-telegram-init-data'] || u.searchParams.get('initData') || '');
+          const check = verifyTelegramInitData(initData);
+          if (!check.ok || !check.user?.id) {
+            sendJson(res, 403, { ok: false, error: 'Telegram initData validation failed' });
+            return;
+          }
+          sendJson(res, 200, { ok: true, directory: getDist4().getDirectory(check.user.id) });
+          return;
+        }
+        readJsonBody(req, 65536).then((body) => {
+          const initData = clean(body.initData || req.headers['x-telegram-init-data'] || '');
+          const check = verifyTelegramInitData(initData);
+          if (!check.ok || !check.user?.id) {
+            sendJson(res, 403, { ok: false, error: 'Telegram initData validation failed' });
+            return;
+          }
+          const uid = String(check.user.id);
+          if (body.artist) getDist4().saveArtistToDirectory(uid, body.artist);
+          if (body.contributor) getDist4().saveContributorToDirectory(uid, body.contributor);
+          sendJson(res, 200, { ok: true, directory: getDist4().getDirectory(uid) });
+        }).catch((e) => sendJson(res, 400, { ok: false, error: clean(e?.message || e) }));
         return;
       }
       if (u.pathname === '/api/new-release' && req.method === 'POST') {
@@ -9080,18 +9161,31 @@ function startStaticServer() {
               ? formRow.form_payload
               : {};
 
-            const releaseData = normalizeRelease({
-              ...payloadForm,
-              type: normalizeType(payload.release_type || payloadForm.type || formRow.release_type) || 'сингл',
-              name: clean(payload.track_name || payloadForm.name || formRow.track_name || ''),
-              nick: clean(payload.artist_name || payloadForm.nick || formRow.artist_name || ''),
-              genre: clean(payload.genre || payloadForm.genre || formRow.genre || ''),
-              tg: clean(payloadForm.tg || payloadForm.telegram_contact || ''),
-              status: STATUS.ON_UPLOAD,
-              submission_time: clean(formRow.submission_key || formRow.created_at || payloadForm.submission_time || ''),
-              source: clean(formRow.source || payloadForm.source || 'web'),
-              username: clean(formRow.username || payloadForm.username || '')
-            });
+            const isV4Web = Boolean(payloadForm.release_version === '4.0' || Array.isArray(payloadForm.tracks));
+            const releaseData = isV4Web
+              ? normalizeRelease4({
+                  ...payloadForm,
+                  name: clean(payload.track_name || payloadForm.name || formRow.track_name || ''),
+                  nick: clean(payload.artist_name || payloadForm.nick || formRow.artist_name || ''),
+                  genre: clean(payload.genre || payloadForm.genre || formRow.genre || ''),
+                  tg: clean(payloadForm.tg || payloadForm.telegram_contact || ''),
+                  status: STATUS.ON_UPLOAD,
+                  submission_time: clean(formRow.submission_key || formRow.created_at || payloadForm.submission_time || ''),
+                  source: clean(formRow.source || payloadForm.source || 'web'),
+                  username: clean(formRow.username || payloadForm.username || '')
+                }, db, uid, { username: clean(formRow.username || payloadForm.username || '') })
+              : normalizeRelease({
+                  ...payloadForm,
+                  type: normalizeType(payload.release_type || payloadForm.type || formRow.release_type) || 'сингл',
+                  name: clean(payload.track_name || payloadForm.name || formRow.track_name || ''),
+                  nick: clean(payload.artist_name || payloadForm.nick || formRow.artist_name || ''),
+                  genre: clean(payload.genre || payloadForm.genre || formRow.genre || ''),
+                  tg: clean(payloadForm.tg || payloadForm.telegram_contact || ''),
+                  status: STATUS.ON_UPLOAD,
+                  submission_time: clean(formRow.submission_key || formRow.created_at || payloadForm.submission_time || ''),
+                  source: clean(formRow.source || payloadForm.source || 'web'),
+                  username: clean(formRow.username || payloadForm.username || '')
+                });
 
             const existing = findExistingReleaseByFormOrSubmission(
               uid,

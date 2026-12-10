@@ -630,8 +630,166 @@
   }
 
   /* ==================== RELEASE WIZARD ==================== */
+  const wizV4 = {
+    tracks: [{ title: '', subname: '', version: 'Original', explicit: false, has_vocals: true, is_instrumental: false, wavMeta: null, wavName: '' }],
+    coverMeta: null,
+    proofCount: 0,
+    directory: { artists: [], contributors: [] },
+  };
+
+  function inspectWavHeaderClient(buf) {
+    const view = new Uint8Array(buf);
+    if (view.length < 44) return { ok: false, error: 'Файл слишком мал для WAV' };
+    const str = (o, n) => String.fromCharCode(...view.slice(o, o + n));
+    if (str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return { ok: false, error: 'Файл не является RIFF/WAVE' };
+    let off = 12;
+    const dv = new DataView(buf);
+    while (off + 8 <= view.length) {
+      const id = str(off, 4);
+      const sz = dv.getUint32(off + 4, true);
+      if (id === 'fmt ' && off + 24 <= view.length) {
+        const ch = dv.getUint16(off + 10, true);
+        const sr = dv.getUint32(off + 12, true);
+        const bps = dv.getUint16(off + 22, true);
+        const errs = [];
+        if (sr !== 44100) errs.push(`Частота ${sr} Hz (нужно 44100 Hz)`);
+        if (bps !== 16) errs.push(`Битность ${bps} bit (нужно 16 bit)`);
+        if (ch !== 2) errs.push(`Каналы: ${ch} (нужно Stereo)`);
+        return errs.length ? { ok: false, error: errs.join('; ') } : { ok: true, sampleRate: sr, bitsPerSample: bps, channels: ch };
+      }
+      off += 8 + sz + (sz % 2);
+    }
+    return { ok: false, error: 'Не найден fmt-блок WAV' };
+  }
+
+  function inspectJpgHeaderClient(buf, size) {
+    if (size > 20 * 1024 * 1024) return { ok: false, error: 'Обложка > 20 МБ' };
+    const v = new Uint8Array(buf);
+    if (v.length < 4 || v[0] !== 0xff || v[1] !== 0xd8) return { ok: false, error: 'Файл не является JPG' };
+    let i = 2;
+    while (i + 9 < v.length) {
+      if (v[i] !== 0xff) { i += 1; continue; }
+      const m = v[i + 1];
+      if (m === 0xd8 || m === 0xd9) { i += 2; continue; }
+      const len = (v[i + 2] << 8) | v[i + 3];
+      if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7)) {
+        const h = (v[i + 5] << 8) | v[i + 6];
+        const w = (v[i + 7] << 8) | v[i + 8];
+        if (w !== 3000 || h !== 3000) return { ok: false, error: `Размер ${w}×${h} px (нужно 3000×3000 px)` };
+        return { ok: true, width: w, height: h };
+      }
+      i += 2 + Math.max(2, len);
+    }
+    return { ok: false, error: 'Не удалось прочитать размеры JPG' };
+  }
+
+  function renderWizTracks() {
+    const host = $('#wizTracksList');
+    if (!host) return;
+    host.innerHTML = wizV4.tracks
+      .map(
+        (t, idx) => `
+      <div class="glass-card" style="padding:12px;margin-bottom:10px" data-track-idx="${idx}">
+        <div class="row-gap" style="justify-content:space-between;margin-bottom:8px">
+          <strong>Трек №${idx + 1}</strong>
+          ${wizV4.tracks.length > 1 ? `<button type="button" class="btn btn-outline btn-sm wiz-del-track" data-idx="${idx}">Удалить</button>` : ''}
+        </div>
+        <label class="field"><span>Название трека *</span>
+          <input class="wiz-t-title" data-idx="${idx}" value="${esc(t.title)}" placeholder="Название трека">
+        </label>
+        <div class="platforms-grid">
+          <label class="field"><span>Версия</span>
+            <select class="select-ui wiz-t-ver" data-idx="${idx}">
+              ${['Original', 'Remix', 'Slowed', 'Speed Up', 'Instrumental'].map((v) => `<option value="${v}" ${t.version === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field"><span>WAV-файл (проверка 44100/16/Stereo)</span>
+            <input type="file" accept=".wav,audio/wav" class="wiz-t-wav" data-idx="${idx}">
+            <small class="muted-sm">${t.wavName ? esc(t.wavName) : 'Не выбран'}</small>
+          </label>
+        </div>
+        <div class="toggle-grid">
+          <label class="toggle-row"><input type="checkbox" class="wiz-t-exp" data-idx="${idx}" ${t.explicit ? 'checked' : ''}><span>Explicit (мат)</span></label>
+          <label class="toggle-row"><input type="checkbox" class="wiz-t-inst" data-idx="${idx}" ${t.is_instrumental ? 'checked' : ''}><span>Инструментал</span></label>
+        </div>
+      </div>`
+      )
+      .join('');
+  }
+
+  function initV4WizardControls() {
+    renderWizTracks();
+    const addBtn = $('#wizAddTrackBtn');
+    if (addBtn && !addBtn.dataset.bound) {
+      addBtn.dataset.bound = '1';
+      addBtn.addEventListener('click', () => {
+        wizV4.tracks.push({ title: '', subname: '', version: 'Original', explicit: false, has_vocals: true, is_instrumental: false, wavMeta: null, wavName: '' });
+        renderWizTracks();
+      });
+    }
+    const listEl = $('#wizTracksList');
+    if (listEl && !listEl.dataset.bound) {
+      listEl.dataset.bound = '1';
+      listEl.addEventListener('input', (e) => {
+        const idx = Number(e.target.dataset.idx);
+        if (Number.isNaN(idx) || !wizV4.tracks[idx]) return;
+        if (e.target.classList.contains('wiz-t-title')) wizV4.tracks[idx].title = e.target.value;
+        if (e.target.classList.contains('wiz-t-ver')) wizV4.tracks[idx].version = e.target.value;
+      });
+      listEl.addEventListener('change', async (e) => {
+        const idx = Number(e.target.dataset.idx);
+        if (Number.isNaN(idx) || !wizV4.tracks[idx]) return;
+        if (e.target.classList.contains('wiz-t-exp')) wizV4.tracks[idx].explicit = e.target.checked;
+        if (e.target.classList.contains('wiz-t-inst')) {
+          wizV4.tracks[idx].is_instrumental = e.target.checked;
+          wizV4.tracks[idx].has_vocals = !e.target.checked;
+        }
+        if (e.target.classList.contains('wiz-t-wav') && e.target.files?.[0]) {
+          const f = e.target.files[0];
+          const buf = await f.slice(0, 65536).arrayBuffer();
+          const chk = inspectWavHeaderClient(buf);
+          wizV4.tracks[idx].wavMeta = chk;
+          wizV4.tracks[idx].wavName = chk.ok ? `✅ ${f.name} (44100/16/Stereo)` : `❌ ${f.name}: ${chk.error}`;
+          renderWizTracks();
+        }
+      });
+      listEl.addEventListener('click', (e) => {
+        if (e.target.classList.contains('wiz-del-track')) {
+          const idx = Number(e.target.dataset.idx);
+          if (wizV4.tracks.length > 1) {
+            wizV4.tracks.splice(idx, 1);
+            renderWizTracks();
+          }
+        }
+      });
+    }
+    const coverInput = $('#wizCoverFile');
+    if (coverInput && !coverInput.dataset.bound) {
+      coverInput.dataset.bound = '1';
+      coverInput.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const buf = await f.slice(0, 262144).arrayBuffer();
+        const chk = inspectJpgHeaderClient(buf, f.size);
+        wizV4.coverMeta = chk;
+        const st = $('#wizCoverCheckStatus');
+        if (st) st.textContent = chk.ok ? `✅ ${f.name}: 3000×3000 JPG принят` : `❌ ${chk.error}`;
+      });
+    }
+    const proofInput = $('#wizProofFiles');
+    if (proofInput && !proofInput.dataset.bound) {
+      proofInput.dataset.bound = '1';
+      proofInput.addEventListener('change', (e) => {
+        wizV4.proofCount = (e.target.files || []).length;
+        const st = $('#wizProofCheckStatus');
+        if (st) st.textContent = wizV4.proofCount ? `✅ Выбрано файлов: ${wizV4.proofCount}` : '';
+      });
+    }
+  }
+
   function setWizardStep(step) {
-    state.wizardStep = Math.max(1, Math.min(5, step));
+    initV4WizardControls();
+    state.wizardStep = Math.max(1, Math.min(6, step));
     $$('.wizard-pane').forEach((p) => p.classList.toggle('is-hidden', Number(p.dataset.step) !== state.wizardStep));
     $$('#wizardStepper .step-dot').forEach((d) => {
       const s = Number(d.dataset.step);
@@ -639,21 +797,34 @@
       d.classList.toggle('is-done', s < state.wizardStep);
     });
     $('#wizPrevBtn').classList.toggle('is-hidden', state.wizardStep === 1);
-    $('#wizNextBtn').classList.toggle('is-hidden', state.wizardStep === 5);
-    $('#wizSubmitBtn').classList.toggle('is-hidden', state.wizardStep !== 5);
-    if (state.wizardStep === 5) renderWizardReview();
+    $('#wizNextBtn').classList.toggle('is-hidden', state.wizardStep === 6);
+    $('#wizSubmitBtn').classList.toggle('is-hidden', state.wizardStep !== 6);
+    if (state.wizardStep === 2 && wizV4.tracks.length === 1 && !wizV4.tracks[0].title && $('#wizName')?.value) {
+      wizV4.tracks[0].title = $('#wizName').value.trim();
+      renderWizTracks();
+    }
+    if (state.wizardStep === 6) renderWizardReview();
   }
 
   function validateWizardStep(step) {
     if (step === 1) {
+      const method = $('#wizTransferMethod')?.value || 'cloud';
+      if (method === 'cloud' && !/^https?:\/\//i.test($('#wizCloudUrl')?.value?.trim() || '')) {
+        return toast('Укажи корректную ссылку на облачную папку') || false;
+      }
       if (!$('#wizType').value) return toast('Выбери формат релиза') || false;
       if (!$('#wizName').value.trim()) return toast('Введи название релиза') || false;
+      if (!$('#wizGenre').value.trim()) return toast('Укажи жанр') || false;
       if (!$('#wizDate').value.trim()) return toast('Укажи планируемую дату релиза') || false;
     } else if (step === 2) {
-      if (!$('#wizNick').value.trim()) return toast('Введи никнейм артиста') || false;
+      if (!wizV4.tracks.length || wizV4.tracks.some((t) => !t.title.trim())) {
+        return toast('Заполни название каждого трека') || false;
+      }
     } else if (step === 3) {
-      const link = $('#wizLink').value.trim();
-      if (!/^https?:\/\//i.test(link)) return toast('Нужна корректная HTTP(S)-ссылка на аудио') || false;
+      if (!$('#wizNick').value.trim()) return toast('Введи никнейм основного артиста') || false;
+    } else if (step === 5) {
+      const ok = $('#wizRightAudio')?.checked && $('#wizRightCover')?.checked && $('#wizRightAuthor')?.checked && $('#wizRightOffer')?.checked;
+      if (!ok) return toast('Подтверди все 4 юридических пункта') || false;
     }
     return true;
   }
@@ -661,12 +832,14 @@
   function renderWizardReview() {
     const fd = new FormData($('#releaseWizardForm'));
     const pairs = [
+      ['Передача файлов', fd.get('transfer_method') === 'cloud' ? `Облако: ${fd.get('cloud_url')}` : 'Прямая загрузка в Telegram'],
       ['Формат', fd.get('type')],
-      ['Название', `${fd.get('name') || ''} ${fd.get('version') ? `(${fd.get('version')})` : ''}`],
-      ['Жанр', fd.get('genre') || 'Не указан'],
+      ['Название', `${fd.get('name') || ''} ${fd.get('subname') ? `(${fd.get('subname')})` : ''}`],
+      ['Жанр / Язык', `${fd.get('genre') || '—'} / ${fd.get('meta_lang') || 'Русский'}`],
       ['Дата релиза', fd.get('date')],
+      ['Publisher', fd.get('publisher') || 'Team i8 Music'],
       ['Артист', fd.get('nick')],
-      ['Аудиоссылка', fd.get('link')]
+      ['Треков', String(wizV4.tracks.length)],
     ];
     $('#wizReviewBox').innerHTML = pairs.map(([k, v]) => `<div><span class="muted-sm">${esc(k)}:</span> <strong>${esc(v || '—')}</strong></div>`).join('');
   }
@@ -2165,49 +2338,92 @@
   document.addEventListener('submit', async (e) => {
     if (e.target.id === 'releaseWizardForm') {
       e.preventDefault();
-      if (!validateWizardStep(3)) return;
+      if (!validateWizardStep(5)) return;
       const btn = $('#wizSubmitBtn');
       btn.disabled = true;
       btn.textContent = 'Отправка…';
       try {
         const fd = new FormData(e.target);
         const u = tg?.initDataUnsafe?.user || {};
+        const contribs = [];
+        const comp = $('#wizComposer')?.value?.trim();
+        const lyr = $('#wizLyricist')?.value?.trim();
+        const prod = $('#wizProducer')?.value?.trim();
+        if (comp) contribs.push({ full_name: comp, roles: ['composer'] });
+        if (lyr) contribs.push({ full_name: lyr, roles: ['lyricist'] });
+        if (prod) contribs.push({ full_name: prod, roles: ['producer'] });
+
         await api('/api/webapp/submit', {
           method: 'POST',
           body: {
+            release_version: '4.0',
             source: 'mini_app',
             init_data: getInitData(),
             telegram_id: u.id || '',
             username: u.username || '',
-            type: fd.get('type'),
+            transfer_method: fd.get('transfer_method') || 'cloud',
+            cloud_url: fd.get('cloud_url') || '',
+            type: fd.get('type') || 'Single',
             name: fd.get('name'),
-            version: fd.get('version'),
+            subname: fd.get('subname') || '',
+            meta_lang: fd.get('meta_lang') || 'Русский',
             genre: fd.get('genre'),
             date: fd.get('date'),
+            publisher: fd.get('publisher') || 'Team i8 Music',
+            copyright_c: fd.get('copyright_c') || '',
+            copyright_p: fd.get('copyright_p') || '',
             nick: fd.get('nick'),
             fio: fd.get('fio'),
             tg: fd.get('tg'),
-            lyrics: fd.get('lyrics'),
-            link: fd.get('link'),
-            cover_url: fd.get('cover_url'),
-            tt_time: fd.get('tt_time'),
             yandex: fd.get('yandex'),
-            promo: fd.get('promo'),
+            cover_url: fd.get('cover_url'),
+            link: fd.get('cloud_url') || fd.get('cover_url') || '',
             comment: fd.get('comment'),
-            tiktok: $('#wizTiktok').checked ? 'Да' : 'Нет',
-            explicit: $('#wizExplicit').checked ? 'Да' : 'Нет',
-            karaoke: $('#wizKaraoke').checked ? 'Да' : 'Нет'
-          }
+            tracks: wizV4.tracks.map((t, i) => ({
+              track_number: i + 1,
+              title: t.title,
+              version: t.version || 'Original',
+              explicit: Boolean(t.explicit),
+              has_vocals: !t.is_instrumental,
+              is_instrumental: Boolean(t.is_instrumental),
+              lang: fd.get('meta_lang') || 'Русский',
+              genre: fd.get('genre') || '',
+            })),
+            artists: [
+              {
+                stage_name: fd.get('nick'),
+                full_name: fd.get('fio') || '',
+                yandex_url: fd.get('yandex') || '',
+                is_primary: true,
+              },
+            ],
+            contributors: contribs,
+            ai_usage: {
+              processing: Boolean($('#wizAiProc')?.checked),
+              vocals: Boolean($('#wizAiVocals')?.checked),
+              beatmaking: Boolean($('#wizAiBeat')?.checked),
+              full_generation: Boolean($('#wizAiFull')?.checked),
+            },
+            materials: {
+              lyrics_text: fd.get('lyrics') || '',
+            },
+            rights: {
+              audio_rights: Boolean($('#wizRightAudio')?.checked),
+              cover_rights: Boolean($('#wizRightCover')?.checked),
+              authorship_confirmed: Boolean($('#wizRightAuthor')?.checked),
+              offer_accepted: Boolean($('#wizRightOffer')?.checked),
+            },
+          },
         });
         haptic('success');
-        toast('Релиз отправлен и закреплён на модерации! 🚀');
+        toast('Релиз 4.0 отправлен на модерацию! 🚀');
         e.target.reset();
-        $('#wizCoverPreviewWrap').classList.add('is-hidden');
+        $('#wizCoverPreviewWrap')?.classList.add('is-hidden');
         setWizardStep(1);
         await loadAll();
         switchScreen('home');
       } catch (err) { toast(err.message); }
-      finally { btn.disabled = false; btn.textContent = 'Отправить релиз 🚀'; }
+      finally { btn.disabled = false; btn.textContent = 'Отправить на модерацию 🚀'; }
       return;
     }
 

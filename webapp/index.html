@@ -186,108 +186,149 @@
         <div class="stepper" id="wizardStepper">
           <div class="step-dot is-active" data-step="1"><span>1</span><small>Релиз</small></div>
           <div class="step-line"></div>
-          <div class="step-dot" data-step="2"><span>2</span><small>Артист</small></div>
+          <div class="step-dot" data-step="2"><span>2</span><small>Треки</small></div>
           <div class="step-line"></div>
-          <div class="step-dot" data-step="3"><span>3</span><small>Медиа</small></div>
+          <div class="step-dot" data-step="3"><span>3</span><small>Артисты</small></div>
           <div class="step-line"></div>
-          <div class="step-dot" data-step="4"><span>4</span><small>Ссылки</small></div>
+          <div class="step-dot" data-step="4"><span>4</span><small>ИИ/Доп</small></div>
           <div class="step-line"></div>
-          <div class="step-dot" data-step="5"><span>5</span><small>Отправка</small></div>
+          <div class="step-dot" data-step="5"><span>5</span><small>Права</small></div>
+          <div class="step-line"></div>
+          <div class="step-dot" data-step="6"><span>6</span><small>Итог</small></div>
         </div>
 
         <form id="releaseWizardForm" class="wizard-card">
           <div class="wizard-pane" data-step="1">
-            <h3>1. Основная информация</h3>
-            <p class="muted-sm">Формат релиза, название, жанр и дата выхода.</p>
-            <label class="field"><span>Тип релиза</span>
+            <h3>1. Информация о релизе</h3>
+            <p class="muted-sm">Базовые метаданные, способ передачи файлов и обложка.</p>
+            <label class="field"><span>Способ передачи материалов *</span>
+              <select name="transfer_method" id="wizTransferMethod" class="select-ui">
+                <option value="cloud">☁️ Облачная папка (Google Drive / Яндекс Диск)</option>
+                <option value="telegram">📤 Прямая проверка файлов + отправка документов в бота</option>
+              </select>
+            </label>
+            <label class="field" id="wizCloudWrap"><span>Ссылка на облачную папку (с открытым доступом)</span>
+              <input name="cloud_url" id="wizCloudUrl" type="url" placeholder="https://disk.yandex.ru/… или https://drive.google.com/…">
+            </label>
+            <label class="field"><span>Тип релиза *</span>
               <select name="type" id="wizType" class="select-ui" required>
-                <option value="">Выбери формат</option>
-                <option value="single">Сингл (1 трек)</option>
-                <option value="ep">EP (2–6 треков)</option>
-                <option value="album">Альбом (7+ треков)</option>
+                <option value="Single">Single (1 трек)</option>
+                <option value="EP">EP (2–6 треков)</option>
+                <option value="Album">Album (7+ треков)</option>
               </select>
             </label>
             <label class="field"><span>Название релиза *</span>
-              <input name="name" id="wizName" required placeholder="Например: Midnight Signal">
+              <input name="name" id="wizName" required placeholder="Например: Cyber Pulse">
             </label>
-            <label class="field"><span>Саб-название / Версия</span>
-              <input name="version" id="wizVersion" placeholder="slowed / sped up / feat. …">
+            <label class="field"><span>Саб-название</span>
+              <input name="subname" id="wizSubname" placeholder="Original / Remix / Slowed / Instrumental">
             </label>
-            <label class="field"><span>Жанр</span>
+            <label class="field"><span>Язык метаданных</span>
+              <select name="meta_lang" id="wizMetaLang" class="select-ui">
+                <option value="Русский">Русский</option>
+                <option value="English">English</option>
+                <option value="Instrumental">Instrumental</option>
+              </select>
+            </label>
+            <label class="field"><span>Жанр *</span>
               <div class="preset-chips" id="wizGenrePresets">
                 <button type="button" class="preset-chip" data-genre="Phonk">Phonk</button>
                 <button type="button" class="preset-chip" data-genre="Trap">Trap</button>
-                <button type="button" class="preset-chip" data-genre="Hip-Hop">Hip-Hop</button>
+                <button type="button" class="preset-chip" data-genre="Hip-Hop / Rap">Hip-Hop / Rap</button>
                 <button type="button" class="preset-chip" data-genre="Electronic">Electronic</button>
                 <button type="button" class="preset-chip" data-genre="Hyperpop">Hyperpop</button>
-                <button type="button" class="preset-chip" data-genre="Dark Wave">Dark Wave</button>
                 <button type="button" class="preset-chip" data-genre="Pop">Pop</button>
-                <button type="button" class="preset-chip" data-genre="Alternative">Alternative</button>
               </div>
-              <input name="genre" id="wizGenre" placeholder="Или введи свой жанр">
+              <input name="genre" id="wizGenre" required placeholder="Или введи свой жанр">
             </label>
-            <label class="field"><span>Планируемая дата релиза *</span>
-              <input name="date" id="wizDate" required placeholder="ДД.ММ.ГГГГ (пример: 28.11.2026)">
+            <label class="field"><span>Дата выхода *</span>
+              <input name="date" id="wizDate" required placeholder="ДД.ММ.ГГГГ (например: 23.02.2027)">
             </label>
-          </div>
-
-          <div class="wizard-pane is-hidden" data-step="2">
-            <h3>2. Данные артиста</h3>
-            <p class="muted-sm">Исполнители, авторы и контакт для обратной связи.</p>
-            <label class="field"><span>Никнейм артиста(ов) *</span>
-              <input name="nick" id="wizNick" required placeholder="Например: CXRNER x Artist">
+            <label class="field"><span>Music Publisher</span>
+              <input name="publisher" id="wizPublisher" value="Team i8 Music">
             </label>
-            <label class="field"><span>ФИО автора (как в паспорте)</span>
-              <input name="fio" id="wizFio" placeholder="Иванов Иван Иванович">
-            </label>
-            <label class="field"><span>Telegram для связи</span>
-              <input name="tg" id="wizTg" placeholder="@username">
-            </label>
-            <label class="field"><span>Текст трека / битмейкеры</span>
-              <textarea name="lyrics" id="wizLyrics" rows="3" placeholder="Продюсер, авторы музыки и текста…"></textarea>
-            </label>
-            <div class="toggle-grid">
-              <label class="toggle-row"><input type="checkbox" name="tiktok" id="wizTiktok"><span>Отправить фрагмент в TikTok</span></label>
-              <label class="toggle-row"><input type="checkbox" name="explicit" id="wizExplicit"><span>Ненормативная лексика (18+)</span></label>
-              <label class="toggle-row"><input type="checkbox" name="karaoke" id="wizKaraoke"><span>Караоке-текст (Яндекс / VK)</span></label>
+            <div class="platforms-grid">
+              <label class="field"><span>© Copyright</span><input name="copyright_c" id="wizCopyC" placeholder="© 2026 Artist"></label>
+              <label class="field"><span>℗ Copyright</span><input name="copyright_p" id="wizCopyP" placeholder="℗ 2026 Artist"></label>
             </div>
-          </div>
-
-          <div class="wizard-pane is-hidden" data-step="3">
-            <h3>3. Материалы и обложка</h3>
-            <p class="muted-sm">Прямые ссылки на WAV/FLAC 16-24 bit и квадратную обложку 3000×3000 px.</p>
-            <label class="field"><span>Ссылка на аудиофайл / архив *</span>
-              <input name="link" id="wizLink" required type="url" placeholder="https://disk.yandex.ru/… или Google Drive">
+            <label class="field"><span>Проверка обложки (JPG, 3000×3000 px, до 20 МБ)</span>
+              <input type="file" id="wizCoverFile" accept="image/jpeg">
+              <small id="wizCoverCheckStatus" class="muted-sm"></small>
             </label>
-            <label class="field"><span>Прямая ссылка на обложку (HTTPS)</span>
+            <label class="field"><span>Прямая ссылка на обложку (если есть)</span>
               <input name="cover_url" id="wizCoverUrl" type="url" placeholder="https://…/cover.jpg">
             </label>
             <div id="wizCoverPreviewWrap" class="cover-preview-box is-hidden">
               <img id="wizCoverPreview" alt="">
               <span class="mono">PREVIEW 1:1</span>
             </div>
-            <label class="field"><span>Таймкод превью (Яндекс/TikTok)</span>
-              <input name="tt_time" id="wizTtTime" placeholder="Например: 0:42">
+          </div>
+
+          <div class="wizard-pane is-hidden" data-step="2">
+            <h3>2. Треклист и WAV</h3>
+            <p class="muted-sm">Добавь треки для Single, EP или Album. WAV проверяется локально (44100 Hz / 16 bit / Stereo).</p>
+            <div id="wizTracksList"></div>
+            <button type="button" id="wizAddTrackBtn" class="btn btn-outline btn-sm">➕ Добавить трек</button>
+          </div>
+
+          <div class="wizard-pane is-hidden" data-step="3">
+            <h3>3. Артисты и авторы</h3>
+            <p class="muted-sm">Используй сохранённый справочник или добавь новых участников.</p>
+            <div id="wizDirectoryQuick"></div>
+            <label class="field"><span>Основной артист (псевдоним) *</span>
+              <input name="nick" id="wizNick" required placeholder="Например: kazumaiq">
             </label>
+            <label class="field"><span>Настоящее ФИО *</span>
+              <input name="fio" id="wizFio" placeholder="Иванов Иван Иванович">
+            </label>
+            <label class="field"><span>Карточка Яндекс Музыки</span>
+              <input name="yandex" id="wizYandex" placeholder="Ссылка или «Создать новую карточку»">
+            </label>
+            <label class="field"><span>Telegram для связи</span>
+              <input name="tg" id="wizTg" placeholder="@username">
+            </label>
+            <div class="platforms-grid">
+              <label class="field"><span>Композитор (ФИО)</span><input id="wizComposer" placeholder="ФИО композитора"></label>
+              <label class="field"><span>Автор слов (ФИО)</span><input id="wizLyricist" placeholder="ФИО автора слов"></label>
+              <label class="field"><span>Продюсер (ФИО)</span><input id="wizProducer" placeholder="ФИО продюсера"></label>
+            </div>
           </div>
 
           <div class="wizard-pane is-hidden" data-step="4">
-            <h3>4. Карточки и промо</h3>
-            <p class="muted-sm">Необязательно — поможет корректнее привязать релиз к карточкам на площадках.</p>
-            <label class="field"><span>Яндекс Музыка / Spotify / Apple URL</span>
-              <input name="yandex" id="wizYandex" type="url" placeholder="https://music.yandex.ru/artist/…">
+            <h3>4. Использование ИИ и доп. материалы</h3>
+            <p class="muted-sm">Отметь применение ИИ и прикрепи дополнительные данные (можно пропустить).</p>
+            <div class="toggle-grid">
+              <label class="toggle-row"><input type="checkbox" id="wizAiProc"><span>ИИ в обработке</span></label>
+              <label class="toggle-row"><input type="checkbox" id="wizAiVocals"><span>ИИ в вокале</span></label>
+              <label class="toggle-row"><input type="checkbox" id="wizAiBeat"><span>ИИ при создании бита</span></label>
+              <label class="toggle-row"><input type="checkbox" id="wizAiFull"><span>Полная генерация с помощью ИИ</span></label>
+            </div>
+            <label class="field"><span>Текст песни (необязательно)</span>
+              <textarea name="lyrics" id="wizLyrics" rows="3" placeholder="Текст песни…"></textarea>
             </label>
-            <label class="field"><span>Питчинг-описание и промо-план</span>
-              <textarea name="promo" id="wizPromo" rows="3" placeholder="Настроение трека, референсы, ключевые факты для редакторов…"></textarea>
+            <label class="field"><span>Доказательства авторства (скриншоты DAW, PNG/JPG)</span>
+              <input type="file" id="wizProofFiles" accept="image/png,image/jpeg" multiple>
+              <small id="wizProofCheckStatus" class="muted-sm"></small>
             </label>
-            <label class="field"><span>Комментарий модератору</span>
-              <textarea name="comment" id="wizComment" rows="2" placeholder="Пожелания по выпуску…"></textarea>
+            <label class="field"><span>Питчинг / комментарий модератору</span>
+              <textarea name="comment" id="wizComment" rows="2" placeholder="Пожелания, таймкод TikTok…"></textarea>
             </label>
           </div>
 
           <div class="wizard-pane is-hidden" data-step="5">
-            <h3>5. Проверка и отправка</h3>
-            <p class="muted-sm">Убедись, что все поля заполнены верно.</p>
+            <h3>5. Права и подтверждения</h3>
+            <p class="muted-sm">Обязательные юридические подтверждения перед отправкой в Team i8 Music.</p>
+            <div class="toggle-grid">
+              <label class="toggle-row"><input type="checkbox" id="wizRightAudio" required><span>Подтверждаю наличие прав на аудио</span></label>
+              <label class="toggle-row"><input type="checkbox" id="wizRightCover" required><span>Подтверждаю права на обложку</span></label>
+              <label class="toggle-row"><input type="checkbox" id="wizRightAuthor" required><span>Подтверждаю авторство / законное использование материалов</span></label>
+              <label class="toggle-row"><input type="checkbox" id="wizRightOffer" required><span>Согласен с условиями загрузки и офертой CXRNER MUSIC</span></label>
+            </div>
+          </div>
+
+          <div class="wizard-pane is-hidden" data-step="6">
+            <h3>6. Предпросмотр и отправка</h3>
+            <p class="muted-sm">Проверь карточку релиза — в точности так её получит модерация.</p>
             <div id="wizReviewBox" class="review-box"></div>
             <p id="wizStatusMsg" class="status-note is-hidden"></p>
           </div>
@@ -295,7 +336,7 @@
           <div class="wizard-nav">
             <button id="wizPrevBtn" class="btn btn-outline is-hidden" type="button">← Назад</button>
             <button id="wizNextBtn" class="btn btn-primary" type="button">Далее →</button>
-            <button id="wizSubmitBtn" class="btn btn-success is-hidden" type="submit">Отправить релиз 🚀</button>
+            <button id="wizSubmitBtn" class="btn btn-success is-hidden" type="submit">Отправить на модерацию 🚀</button>
           </div>
         </form>
       </section>
