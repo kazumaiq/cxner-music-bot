@@ -268,6 +268,100 @@ const STATUS_TEXT = {
   [STATUS.DELETED]: 'Удалено',
   [STATUS.PUBLISHED]: 'Опубликовано'
 };
+const EMOJI = {
+  tg: '6028346797368283073',
+  tgIcon: '5927118708873892465',
+  star: '6034923938486684992',
+  starTg: '6028338546736107668',
+  giftStar: '5773677501825945508',
+  gift: '6032644646587338669',
+  lightning: '5884428842780594914',
+  lightning2: '5920515922505765329',
+  sparkles: '5890925363067886150',
+  music: '5938473438468378529',
+  musicDownload: '6037364759811068375',
+  musicAdd: '6037460610596212193',
+  mic: '6030722571412967168',
+  sliders: '5771449289972650710',
+  switches: '5776424837786374634',
+  list: '5766994197705921104',
+  folder: '6039630677182254664',
+  folderCheck: '6039348811363520645',
+  archive: '6041730074376410123',
+  file: '6037475557082403885',
+  copy: '6034969813032374911',
+  docLines: '6050643982646513651',
+  edit: '6039779802741739617',
+  pencil: '6039614175917903752',
+  brush: '6050679691004612757',
+  brushSparkles: '5811925731785052842',
+  photo: '6030466823290360017',
+  link: '6028171274939797252',
+  linkSparkles: '5769289093221454192',
+  linkAdd: '5778455936410588193',
+  globe: '5776233299424843260',
+  check: '5774022692642492953',
+  verified: '5938252440926163756',
+  cross: '5774077015388852135',
+  erase: '6030757850274336631',
+  warn: '6030563507299160824',
+  info: '6028435952299413210',
+  shieldCheck: '6030445631921721471',
+  shieldWarn: '6032636795387121097',
+  trash: '6039522349517115015',
+  pin: '6043896193887506430',
+  unpin: '6043903233338904177',
+  back: '5960671702059848143',
+  forward: '6037622221625626773',
+  repeat: '6030657343744644592',
+  boost: '6028205772117118673',
+  upload: '5963103826075456248',
+  send: '6039391666547201160',
+  megaphone: '6039422865189638057',
+  bell: '6039486778597970865',
+  chat: '6030784887093464891',
+  chats: '6037421444789440735',
+  bot: '6030400221232501136',
+  ai: '5864019342873598613',
+  profile: '6035084557378654059',
+  profileOnline: '6032994772321309200',
+  people: '6032609071373226027',
+  tag: '5886285355279193209',
+  calendar: '5890937706803894250',
+  hourglass: '5891211339170326418',
+  stats: '5936143551854285132',
+  analytics: '5935913431801532272',
+  bag: '5938492039971737551',
+  cube: '5884479287171485878',
+  stack: '5778672437122045013',
+  crystal: '6007983438294949171',
+  diamond: '6037083366438737901',
+  crown: '5805553606635559688',
+  search: '6032850693348399258',
+  plus: '5882207227997066107',
+  settings: '5850309953293653168',
+  celebrate: '6041731551845159060',
+  lock: '6037249452824072506',
+  unlock: '6037496202990194718',
+  newBadge: '5895669571058142797',
+  idea: '5891120964468480450',
+  play: '5773626993010546707',
+  globeAlt: '5776233299424843260'
+};
+
+function ce(key, fallback = '✨') {
+  const id = EMOJI[key] || (/^\d{15,24}$/.test(String(key || '')) ? String(key) : '');
+  if (!id) return fallback;
+  return `<tg-emoji emoji-id="${id}">${fallback}</tg-emoji>`;
+}
+
+function ebtn(text, emojiKey, extra = {}) {
+  const id = EMOJI[emojiKey] || (/^\d{15,24}$/.test(String(emojiKey || '')) ? String(emojiKey) : '');
+  const out = { text, ...extra };
+  if (id) out.icon_custom_emoji_id = id;
+  return out;
+}
+
 const STATUS_EMOJI = {
   [STATUS.ON_UPLOAD]: '🕓',
   [STATUS.MODERATION]: '🧠',
@@ -276,6 +370,15 @@ const STATUS_EMOJI = {
   [STATUS.NEEDS_FIX]: '✏️',
   [STATUS.DELETED]: '🗑',
   [STATUS.PUBLISHED]: '📢'
+};
+const STATUS_EMOJI_HTML = {
+  [STATUS.ON_UPLOAD]: ce('hourglass', '⏳'),
+  [STATUS.MODERATION]: ce('ai', '🧠'),
+  [STATUS.APPROVED]: ce('check', '✅'),
+  [STATUS.REJECTED]: ce('cross', '❌'),
+  [STATUS.NEEDS_FIX]: ce('edit', '✏️'),
+  [STATUS.DELETED]: ce('trash', '🗑'),
+  [STATUS.PUBLISHED]: ce('megaphone', '📢')
 };
 const MODERATION_TEXT_MAX = 3900;
 const MODERATION_HISTORY_LIMIT = 5;
@@ -516,6 +619,16 @@ function classifyFetchError(err) {
   };
 }
 
+function stripCustomEmojiTags(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  const cleanHtml = (v) =>
+    typeof v === 'string' ? v.replace(/<tg-emoji[^>]*>([\s\S]*?)<\/tg-emoji>/gi, '$1') : v;
+  const copy = { ...payload };
+  if (typeof copy.text === 'string') copy.text = cleanHtml(copy.text);
+  if (typeof copy.caption === 'string') copy.caption = cleanHtml(copy.caption);
+  return copy;
+}
+
 function stripInlineButtonStyles(payload) {
   if (!payload || typeof payload !== 'object' || !payload.reply_markup || !Array.isArray(payload.reply_markup.inline_keyboard)) {
     return payload;
@@ -574,6 +687,7 @@ async function tg(method, payload = {}, opts = {}) {
   let lastErr = null;
   let activePayload = payload;
   let strippedStyles = false;
+  let strippedEmojis = false;
   let rateLimitRetries = 0;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -602,6 +716,16 @@ async function tg(method, payload = {}, opts = {}) {
         ) {
           strippedStyles = true;
           activePayload = stripInlineButtonStyles(activePayload);
+          attempt -= 1;
+          continue;
+        }
+        if (
+          !strippedEmojis &&
+          r.status === 400 &&
+          /tg-emoji|DOCUMENT_INVALID|custom emoji|emoji-id/i.test(desc)
+        ) {
+          strippedEmojis = true;
+          activePayload = stripCustomEmojiTags(activePayload);
           attempt -= 1;
           continue;
         }
@@ -1879,34 +2003,34 @@ function sendModerationText(text, extra = {}) {
 
 function keyboardMain() {
   return { inline_keyboard: [
-    ...(hasValidWebAppUrl() ? [[{ text: '🚀 Открыть CXRNER Mini App', web_app: { url: webAppLaunchUrl() }, style: 'primary' }]] : []),
-    [{ text: '❄️ Подать трек в COLD RUSH', callback_data: 'cold_rush_open', style: 'primary' }],
+    ...(hasValidWebAppUrl() ? [[ebtn('Открыть CXRNER Mini App', 'tg', { web_app: { url: webAppLaunchUrl() }, style: 'primary' })]] : []),
+    [ebtn('Подать трек в COLD RUSH', 'crystal', { callback_data: 'cold_rush_open', style: 'primary' })],
     [
-      { text: '📀 Дистрибуция', callback_data: 'menu_distribution', style: 'primary' },
-      { text: '📁 Мои релизы', callback_data: 'my_releases' }
+      ebtn('Дистрибуция', 'music', { callback_data: 'menu_distribution', style: 'primary' }),
+      ebtn('Мои релизы', 'folder', { callback_data: 'my_releases' })
     ],
     [
-      { text: '💼 Сервисы', callback_data: 'menu_services' },
-      { text: '🧑‍💻 Кабинет', callback_data: 'menu_cabinet' }
+      ebtn('Сервисы', 'bag', { callback_data: 'menu_services' }),
+      ebtn('Кабинет', 'profile', { callback_data: 'menu_cabinet' })
     ],
-    [{ text: '🌐 Комьюнити CXRNER', callback_data: 'menu_community' }]
+    [ebtn('Комьюнити CXRNER', 'globe', { callback_data: 'menu_community' })]
   ]};
 }
 function keyboardDist() {
   return { inline_keyboard: [
-    [{ text: '🎵 Отправить релиз (анкета)', callback_data: 'report_text', style: 'success' }],
-    ...(hasValidWebAppUrl() ? [[{ text: '📱 Отправить в Mini App', web_app: { url: webAppLaunchUrl() }, style: 'primary' }]] : []),
+    [ebtn('Отправить релиз (анкета)', 'musicAdd', { callback_data: 'report_text', style: 'success' })],
+    ...(hasValidWebAppUrl() ? [[ebtn('Отправить в Mini App', 'tg', { web_app: { url: webAppLaunchUrl() }, style: 'primary' })]] : []),
     [
-      { text: '📁 Мои релизы', callback_data: 'my_releases' },
-      { text: '⬅️ Меню', callback_data: 'main' }
+      ebtn('Мои релизы', 'folder', { callback_data: 'my_releases' }),
+      ebtn('Меню', 'back', { callback_data: 'main' })
     ]
   ]};
 }
 function keyboardServices() {
   return { inline_keyboard: [
-    [{ text: '🎨 Заказать обложку (500₽)', callback_data: 'service_cover', style: 'primary' }],
-    [{ text: '✍️ Промо-текст под релиз', callback_data: 'service_promo' }],
-    [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+    [ebtn('Заказать обложку (500₽)', 'brushSparkles', { callback_data: 'service_cover', style: 'primary' })],
+    [ebtn('Промо-текст под релиз', 'edit', { callback_data: 'service_promo' })],
+    [ebtn('Главное меню', 'back', { callback_data: 'main' })]
   ]};
 }
 function normalizeLinkInput(codeOrToken) {
@@ -2301,13 +2425,13 @@ async function confirmWebLoginWithToken(chatId, uid, from, token) {
     if (res.ok && data && data.ok) {
       await sendText(
         chatId,
-        '✅ <b>Вход на сайт CXRNER MUSIC подтверждён!</b>\n\n' +
+        `${ce('verified', '✅')} <b>Вход на сайт CXRNER MUSIC подтверждён!</b>\n\n` +
         'Возвращайтесь в браузер — ваш кабинет откроется автоматически через пару секунд.',
         {
           reply_markup: {
             inline_keyboard: [
-              [{ text: '🌐 Открыть кабинет на сайте', url: `${websiteApiUrl}/dashboard` }],
-              [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+              [ebtn('Открыть кабинет на сайте', 'globe', { url: `${websiteApiUrl}/dashboard`, style: 'primary' })],
+              [ebtn('Главное меню', 'back', { callback_data: 'main' })]
             ]
           }
         }
@@ -2318,11 +2442,11 @@ async function confirmWebLoginWithToken(chatId, uid, from, token) {
     const errText = clean(data?.error || 'Не удалось подтвердить вход. Запросите новую ссылку на сайте.');
     await sendText(
       chatId,
-      `❌ <b>Ошибка входа на сайт</b>\n\n${esc(errText)}`,
+      `${ce('cross', '❌')} <b>Ошибка входа на сайт</b>\n\n${esc(errText)}`,
       {
         reply_markup: {
           inline_keyboard: [
-            [{ text: '🌐 Перейти ко входу', url: `${websiteApiUrl}/auth/login` }]
+            [ebtn('Перейти ко входу', 'globe', { url: `${websiteApiUrl}/auth/login` })]
           ]
         }
       }
@@ -2330,29 +2454,29 @@ async function confirmWebLoginWithToken(chatId, uid, from, token) {
   } catch (err) {
     await sendText(
       chatId,
-      '❌ <b>Не удалось связаться с сервером сайта.</b> Попробуйте ещё раз через пару секунд.'
+      `${ce('warn', '❌')} <b>Не удалось связаться с сервером сайта.</b> Попробуйте ещё раз через пару секунд.`
     );
   }
 }
 
 function keyboardCabinet() {
   return { inline_keyboard: [
-    ...(hasValidWebAppUrl() ? [[{ text: '📱 Открыть Mini App', web_app: { url: webAppLaunchUrl() }, style: 'primary' }]] : []),
+    ...(hasValidWebAppUrl() ? [[ebtn('Открыть Mini App', 'tg', { web_app: { url: webAppLaunchUrl() }, style: 'primary' })]] : []),
     [
-      { text: '📁 Мои релизы', callback_data: 'my_releases' },
-      { text: '🔗 Привязать сайт', callback_data: 'cabinet_sync_site', style: 'primary' }
+      ebtn('Мои релизы', 'folder', { callback_data: 'my_releases' }),
+      ebtn('Привязать сайт', 'linkSparkles', { callback_data: 'cabinet_sync_site', style: 'primary' })
     ],
-    [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+    [ebtn('Главное меню', 'back', { callback_data: 'main' })]
   ]};
 }
 function keyboardCommunity() {
   return { inline_keyboard: [
-    [{ text: '📣 Канал CXRNER MUSIC', url: 'https://t.me/cxrnermusic', style: 'primary' }],
+    [ebtn('Канал CXRNER MUSIC', 'megaphone', { url: 'https://t.me/cxrnermusic', style: 'primary' })],
     [
-      { text: '💬 Чат артистов', url: 'https://t.me/+oVmX3_dkyWJhNjJi' },
-      { text: '🌐 Сайт', url: WEBAPP_URL || 'https://cxrnermusic.vercel.app' }
+      ebtn('Чат артистов', 'chats', { url: 'https://t.me/+oVmX3_dkyWJhNjJi' }),
+      ebtn('Сайт', 'globe', { url: WEBAPP_URL || 'https://cxrnermusic.vercel.app' })
     ],
-    [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+    [ebtn('Главное меню', 'back', { callback_data: 'main' })]
   ]};
 }
 function shouldStatusStayPinned(status) {
@@ -2400,22 +2524,22 @@ function moderationKeyboard(uid, idx, rel = null) {
   const mark = (st, label) => (canon === st ? `${label} •` : label);
   return { inline_keyboard: [
     [
-      { text: mark(STATUS.APPROVED, '✅ Принять'), callback_data: `m_approve_${uid}_${idx}`, style: 'success' },
-      { text: mark(STATUS.REJECTED, '❌ Отклонить'), callback_data: `m_reject_${uid}_${idx}`, style: 'danger' }
+      ebtn(mark(STATUS.APPROVED, 'Принять'), 'check', { callback_data: `m_approve_${uid}_${idx}`, style: 'success' }),
+      ebtn(mark(STATUS.REJECTED, 'Отклонить'), 'cross', { callback_data: `m_reject_${uid}_${idx}`, style: 'danger' })
     ],
     [
-      { text: mark(STATUS.ON_UPLOAD, '🕓 На отгрузку'), callback_data: `m_upload_${uid}_${idx}`, style: 'primary' },
-      { text: mark(STATUS.MODERATION, '🧠 В работу'), callback_data: `m_moderate_${uid}_${idx}` }
+      ebtn(mark(STATUS.ON_UPLOAD, 'На отгрузку'), 'hourglass', { callback_data: `m_upload_${uid}_${idx}`, style: 'primary' }),
+      ebtn(mark(STATUS.MODERATION, 'В работу'), 'ai', { callback_data: `m_moderate_${uid}_${idx}` })
     ],
     [
-      { text: mark(STATUS.NEEDS_FIX, '✏️ Правки'), callback_data: `m_needfix_${uid}_${idx}` },
-      { text: clean(rel?.upc) ? '📦 Сменить UPC' : '📦 Задать UPC', callback_data: `m_upc_${uid}_${idx}`, style: clean(rel?.upc) ? undefined : 'primary' }
+      ebtn(mark(STATUS.NEEDS_FIX, 'Правки'), 'edit', { callback_data: `m_needfix_${uid}_${idx}` }),
+      ebtn(clean(rel?.upc) ? 'Сменить UPC' : 'Задать UPC', 'cube', { callback_data: `m_upc_${uid}_${idx}`, style: clean(rel?.upc) ? undefined : 'primary' })
     ],
     [
       isPinned
-        ? { text: '📌 Открепить', callback_data: `m_unpin_${uid}_${idx}` }
-        : { text: '📌 Закрепить', callback_data: `m_pin_${uid}_${idx}` },
-      { text: mark(STATUS.DELETED, '🗑 Удалить'), callback_data: `m_delete_${uid}_${idx}`, style: 'danger' }
+        ? ebtn('Открепить', 'unpin', { callback_data: `m_unpin_${uid}_${idx}` })
+        : ebtn('Закрепить', 'pin', { callback_data: `m_pin_${uid}_${idx}` }),
+      ebtn(mark(STATUS.DELETED, 'Удалить'), 'trash', { callback_data: `m_delete_${uid}_${idx}`, style: 'danger' })
     ]
   ]};
 }
@@ -2473,10 +2597,10 @@ async function sendDocument(chatId, filePath, caption = '') {
 }
 function welcomeText() {
   return (
-    '⚡ <b>CXRNER MUSIC</b>\n' +
+    `${ce('lightning', '⚡')} <b>CXRNER MUSIC</b>\n` +
     '<i>Экосистема дистрибуции, модерации и релизов.</i>\n\n' +
-    'Отправляй музыку, управляй релизами и следи за статусами прямо в боте.\n\n' +
-    '❄️ <b>Открыт набор в COLD RUSH!</b>\n' +
+    `${ce('music', '🎵')} Отправляй музыку, управляй релизами и следи за статусами прямо в боте.\n\n` +
+    `${ce('crystal', '❄️')} <b>Открыт набор в COLD RUSH!</b>\n` +
     '10 артистов · Приём до 3 декабря · Релиз 25 декабря.'
   );
 }
@@ -2572,7 +2696,7 @@ function withStatus(status, original, rel = null) {
   const canon = canonicalStatus(status);
   const actor = canon === STATUS.MODERATION ? moderationActorTag(rel) : '';
   const actorNote = actor ? ` • <i>ведёт ${esc(actor)}</i>` : '';
-  return `${STATUS_EMOJI[canon] || '⏳'} <b>СТАТУС: ${esc(STATUS_TEXT[canon] || canon)}</b>${actorNote}\n\n${original || ''}`;
+  return `${STATUS_EMOJI_HTML[canon] || ce('hourglass', '⏳')} <b>СТАТУС: ${esc(STATUS_TEXT[canon] || canon)}</b>${actorNote}\n\n${original || ''}`;
 }
 function canonicalStatus(status) {
   const raw = clean(status).toLowerCase();
@@ -2585,6 +2709,10 @@ function statusText(status) {
 function statusEmoji(status) {
   const canon = canonicalStatus(status);
   return STATUS_EMOJI[canon] || '⏳';
+}
+function statusEmojiHtml(status) {
+  const canon = canonicalStatus(status);
+  return STATUS_EMOJI_HTML[canon] || ce('hourglass', '⏳');
 }
 function normalizeInteractionLog(listRaw) {
   const src = Array.isArray(listRaw) ? listRaw : [];
@@ -3281,7 +3409,7 @@ async function notifyArtistAboutRelease(uid, rel, status) {
   if (!/^\d{4,20}$/.test(clean(uid))) return;
   try {
     const canon = canonicalStatus(status);
-    let note = `${statusEmoji(canon)} <b>${esc(statusText(canon))}</b>\n\n`;
+    let note = `${statusEmojiHtml(canon)} <b>${esc(statusText(canon))}</b>\n\n`;
     note += `🎵 <b>${esc(rel.name || 'Релиз')}</b>\n👤 ${esc(rel.nick || '—')}\n📅 ${esc(rel.date || '—')}`;
     if (rel.upc) note += `\n📦 UPC: <code>${esc(rel.upc)}</code>`;
     if (canon === STATUS.REJECTED && rel.reject_reason) note += `\n❌ Причина: ${esc(rel.reject_reason)}`;
@@ -5021,8 +5149,8 @@ function buildColdRushModerationKeyboard(sub) {
   }
   return {
     inline_keyboard: [[
-      { text: '✅ Принять', callback_data: `cr001_accept_${n.id}`, style: 'success' },
-      { text: '❌ Отклонить', callback_data: `cr001_reject_${n.id}`, style: 'danger' }
+      ebtn('Принять', 'check', { callback_data: `cr001_accept_${n.id}`, style: 'success' }),
+      ebtn('Отклонить', 'cross', { callback_data: `cr001_reject_${n.id}`, style: 'danger' })
     ]]
   };
 }
@@ -5034,21 +5162,21 @@ function buildColdRushIntroView(uid) {
       ? `<a href="${esc(blocking.audio_url)}">Ссылка на демо</a>`
       : esc(blocking.audio_file_name || 'Аудиофайл прикреплён');
     const note = blocking.status === 'approved'
-      ? '🎉 Поздравляем! Этот трек уже отобран в сборник COLD RUSH. Повторная подача не требуется.'
-      : '⏳ Заявка находится на рассмотрении у модераторов CXRNER MUSIC. Как только будет решение, бот пришлёт уведомление сюда.\n\nПовторная отправка заблокирована, пока текущая заявка активна.';
+      ? `${ce('celebrate', '🎉')} Поздравляем! Этот трек уже отобран в сборник COLD RUSH. Повторная подача не требуется.`
+      : `${ce('hourglass', '⏳')} Заявка находится на рассмотрении у модераторов CXRNER MUSIC. Как только будет решение, бот пришлёт уведомление сюда.\n\nПовторная отправка заблокирована, пока текущая заявка активна.`;
     return {
       text:
-        `❄️ <b>COLD RUSH — Статус твоей заявки</b>\n\n` +
-        `🆔 ID заявки: <code>${esc(blocking.id)}</code>\n` +
-        `📌 Статус: <b>${coldRushStatusLabel(blocking.status)}</b>\n\n` +
-        `👤 Артист: <b>${esc(blocking.artist_name)}</b>\n` +
-        `🎵 Трек: <b>${esc(blocking.track_name)}</b>\n` +
-        `🎛 Жанр: <b>${esc(blocking.genre)}</b>\n` +
-        `🎧 Материал: ${audioText}\n\n` +
+        `${ce('crystal', '❄️')} <b>COLD RUSH — Статус твоей заявки</b>\n\n` +
+        `${ce('tag', '🆔')} ID заявки: <code>${esc(blocking.id)}</code>\n` +
+        `${ce('pin', '📌')} Статус: <b>${coldRushStatusLabel(blocking.status)}</b>\n\n` +
+        `${ce('profile', '👤')} Артист: <b>${esc(blocking.artist_name)}</b>\n` +
+        `${ce('music', '🎵')} Трек: <b>${esc(blocking.track_name)}</b>\n` +
+        `${ce('sliders', '🎛')} Жанр: <b>${esc(blocking.genre)}</b>\n` +
+        `${ce('mic', '🎧')} Материал: ${audioText}\n\n` +
         note,
       reply_markup: {
         inline_keyboard: [
-          [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+          [ebtn('Главное меню', 'back', { callback_data: 'main' })]
         ]
       }
     };
@@ -5056,10 +5184,10 @@ function buildColdRushIntroView(uid) {
 
   return {
     text:
-      `❄️ <b>COLD RUSH — Набор в сборник</b>\n\n` +
-      `👥 <b>Участники:</b> 10 артистов\n` +
-      `⏳ <b>Приём заявок:</b> до 3 декабря\n` +
-      `📀 <b>Релиз сборника:</b> 25 декабря\n\n` +
+      `${ce('crystal', '❄️')} <b>COLD RUSH — Набор в сборник</b>\n\n` +
+      `${ce('people', '👥')} <b>Участники:</b> 10 артистов\n` +
+      `${ce('hourglass', '⏳')} <b>Приём заявок:</b> до 3 декабря\n` +
+      `${ce('calendar', '📀')} <b>Релиз сборника:</b> 25 декабря\n\n` +
       `<b>Требования к подаче (Шаг 1/7):</b>\n` +
       `• Оригинальный трек или актуальное демо (WAV, MP3, FLAC или ссылка)\n` +
       `• Современное звучание (Jumpstyle, Phonk, Electronic, Hyperpop, Dark Wave и др.)\n` +
@@ -5067,8 +5195,8 @@ function buildColdRushIntroView(uid) {
       `• Один артист — одна активная заявка в отбор`,
     reply_markup: {
       inline_keyboard: [
-        [{ text: '❄️ Подать трек в COLD RUSH', callback_data: 'cold_rush_start', style: 'primary' }],
-        [{ text: '⬅️ Главное меню', callback_data: 'main' }]
+        [ebtn('Подать трек в COLD RUSH', 'crystal', { callback_data: 'cold_rush_start', style: 'primary' })],
+        [ebtn('Главное меню', 'back', { callback_data: 'main' })]
       ]
     }
   };
@@ -5085,7 +5213,7 @@ async function openColdRushMenu(chatId, uid, editFn = null) {
 
 function coldRushCancelKeyboard() {
   return {
-    inline_keyboard: [[{ text: '❌ Отменить подачу', callback_data: 'cold_rush_cancel' }]]
+    inline_keyboard: [[ebtn('Отменить подачу', 'cross', { callback_data: 'cold_rush_cancel' })]]
   };
 }
 
@@ -5098,7 +5226,7 @@ function coldRushGenreKeyboard() {
     }));
     rows.push(pair);
   }
-  rows.push([{ text: '❌ Отменить подачу', callback_data: 'cold_rush_cancel' }]);
+  rows.push([ebtn('Отменить подачу', 'cross', { callback_data: 'cold_rush_cancel' })]);
   return { inline_keyboard: rows };
 }
 
@@ -5106,16 +5234,16 @@ function buildColdRushSummaryText(s) {
   const d = s.data;
   const audioLabel = d.audio_url
     ? `<a href="${esc(d.audio_url)}">${esc(shortTitle(d.audio_url, 48))}</a>`
-    : `🎵 <code>${esc(d.audio_file_name || 'track_demo')}</code>`;
+    : `${ce('music', '🎵')} <code>${esc(d.audio_file_name || 'track_demo')}</code>`;
   return (
-    `❄️ <b>Шаг 7/7 — Проверка и отправка заявки</b>\n\n` +
+    `${ce('crystal', '❄️')} <b>Шаг 7/7 — Проверка и отправка заявки</b>\n\n` +
     `Проверь данные перед отправкой в отбор <b>COLD RUSH</b>:\n\n` +
-    `👤 Артист: <b>${esc(d.artist_name)}</b>\n` +
-    `🎵 Трек: <b>${esc(d.track_name)}</b>\n` +
-    `🎛 Жанр: <b>${esc(d.genre)}</b>\n` +
-    `🎧 Аудиоматериал: ${audioLabel}\n` +
-    `🌐 Соцсеть / профиль: ${formatColdRushSocialDisplay(d.social_url)}\n` +
-    `✅ Авторство и права: <b>Подтверждены</b>\n\n` +
+    `${ce('profile', '👤')} Артист: <b>${esc(d.artist_name)}</b>\n` +
+    `${ce('music', '🎵')} Трек: <b>${esc(d.track_name)}</b>\n` +
+    `${ce('sliders', '🎛')} Жанр: <b>${esc(d.genre)}</b>\n` +
+    `${ce('mic', '🎧')} Аудиоматериал: ${audioLabel}\n` +
+    `${ce('globe', '🌐')} Соцсеть / профиль: ${formatColdRushSocialDisplay(d.social_url)}\n` +
+    `${ce('check', '✅')} Авторство и права: <b>Подтверждены</b>\n\n` +
     `Нажми кнопку ниже, чтобы отправить трек на модерацию.`
   );
 }
@@ -5127,7 +5255,7 @@ async function sendColdRushStepPrompt(chatId, uid) {
   if (s.step === 'artist') {
     await sendText(
       chatId,
-      `👤 <b>Шаг 2/7 — Имя / ник артиста</b>\n\nВведите сценическое имя (как оно должно быть указано в сборнике <b>COLD RUSH</b>):`,
+      `${ce('profile', '👤')} <b>Шаг 2/7 — Имя / ник артиста</b>\n\nВведите сценическое имя (как оно должно быть указано в сборнике <b>COLD RUSH</b>):`,
       { reply_markup: coldRushCancelKeyboard() }
     );
     return;
@@ -5136,7 +5264,7 @@ async function sendColdRushStepPrompt(chatId, uid) {
   if (s.step === 'track') {
     await sendText(
       chatId,
-      `🎵 <b>Шаг 2/7 — Название трека</b>\n\nВведите название трека для <b>${esc(s.data.artist_name)}</b>:`,
+      `${ce('music', '🎵')} <b>Шаг 2/7 — Название трека</b>\n\nВведите название трека для <b>${esc(s.data.artist_name)}</b>:`,
       { reply_markup: coldRushCancelKeyboard() }
     );
     return;
@@ -5145,7 +5273,7 @@ async function sendColdRushStepPrompt(chatId, uid) {
   if (s.step === 'genre') {
     await sendText(
       chatId,
-      `🎛 <b>Шаг 3/7 — Выбор жанра</b>\n\nВыберите жанр кнопкой ниже или напишите свой вариант текстом:`,
+      `${ce('sliders', '🎛')} <b>Шаг 3/7 — Выбор жанра</b>\n\nВыберите жанр кнопкой ниже или напишите свой вариант текстом:`,
       { reply_markup: coldRushGenreKeyboard() }
     );
     return;
@@ -5154,7 +5282,7 @@ async function sendColdRushStepPrompt(chatId, uid) {
   if (s.step === 'audio') {
     await sendText(
       chatId,
-      `🎧 <b>Шаг 4/7 — Загрузка аудиофайла или демо</b>\n\n` +
+      `${ce('musicDownload', '🎧')} <b>Шаг 4/7 — Загрузка аудиофайла или демо</b>\n\n` +
       `Отправьте в чат:\n` +
       `• аудиофайл / документ (<b>WAV, MP3, FLAC, M4A</b>) или голосовое демо\n` +
       `• <b>либо</b> прямую ссылку (<code>https://...</code> на Google Drive, Яндекс Диск, SoundCloud, Dropbox)`,
@@ -5166,7 +5294,7 @@ async function sendColdRushStepPrompt(chatId, uid) {
   if (s.step === 'social') {
     await sendText(
       chatId,
-      `🌐 <b>Шаг 5/7 — Ссылка на соцсеть / профиль артиста</b>\n\n` +
+      `${ce('globe', '🌐')} <b>Шаг 5/7 — Ссылка на соцсеть / профиль артиста</b>\n\n` +
       `Отправьте ссылку на ваш профиль (Telegram, VK, SoundCloud, Instagram, Spotify) или <code>@username</code>:`,
       { reply_markup: coldRushCancelKeyboard() }
     );
@@ -5176,7 +5304,7 @@ async function sendColdRushStepPrompt(chatId, uid) {
   if (s.step === 'rights') {
     await sendText(
       chatId,
-      `🛡 <b>Шаг 6/7 — Подтверждение авторства и прав</b>\n\n` +
+      `${ce('shieldCheck', '🛡')} <b>Шаг 6/7 — Подтверждение авторства и прав</b>\n\n` +
       `Нажимая кнопку ниже, вы подтверждаете, что:\n` +
       `• являетесь автором и правообладателем отправленного материала;\n` +
       `• трек очищен от прав третьих лиц (биты/сэмплы без разрешения);\n` +
@@ -5184,8 +5312,8 @@ async function sendColdRushStepPrompt(chatId, uid) {
       {
         reply_markup: {
           inline_keyboard: [
-            [{ text: '✅ Подтверждаю авторство и права', callback_data: 'cold_rush_rights_confirm', style: 'success' }],
-            [{ text: '❌ Отменить подачу', callback_data: 'cold_rush_cancel' }]
+            [ebtn('Подтверждаю авторство и права', 'check', { callback_data: 'cold_rush_rights_confirm', style: 'success' })],
+            [ebtn('Отменить подачу', 'cross', { callback_data: 'cold_rush_cancel' })]
           ]
         }
       }
@@ -5200,9 +5328,9 @@ async function sendColdRushStepPrompt(chatId, uid) {
       {
         reply_markup: {
           inline_keyboard: [
-            [{ text: '🚀 Отправить заявку в COLD RUSH', callback_data: 'cold_rush_submit', style: 'primary' }],
-            [{ text: '🔄 Заполнить заново', callback_data: 'cold_rush_start' }],
-            [{ text: '❌ Отменить подачу', callback_data: 'cold_rush_cancel' }]
+            [ebtn('Отправить заявку в COLD RUSH', 'send', { callback_data: 'cold_rush_submit', style: 'primary' })],
+            [ebtn('Заполнить заново', 'repeat', { callback_data: 'cold_rush_start' })],
+            [ebtn('Отменить подачу', 'cross', { callback_data: 'cold_rush_cancel' })]
           ]
         }
       }
@@ -5680,17 +5808,17 @@ function buildMyCabinetView(uid, requestedPage = 0) {
   if (!entries.length) {
     return {
       text:
-        '🎧 <b>МОЙ КАБИНЕТ</b>\n\n' +
+        `${ce('mic', '🎧')} <b>МОЙ КАБИНЕТ</b>\n\n` +
         'Пока у вас нет релизов.\n' +
-        'Нажмите «➕ Новый», чтобы отправить первую анкету.',
+        'Нажмите «Новый», чтобы отправить первую анкету.',
       keyboard: {
         inline_keyboard: [
-          ...(hasValidWebAppUrl() ? [[{ text: '📱 Открыть Mini App', web_app: { url: webAppLaunchUrl() }, style: 'primary' }]] : []),
+          ...(hasValidWebAppUrl() ? [[ebtn('Открыть Mini App', 'tg', { web_app: { url: webAppLaunchUrl() }, style: 'primary' })]] : []),
           [
-            { text: '➕ Новый', callback_data: 'report_text', style: 'primary' },
-            { text: '◀️ Меню', callback_data: 'main' }
+            ebtn('Новый', 'plus', { callback_data: 'report_text', style: 'primary' }),
+            ebtn('Меню', 'back', { callback_data: 'main' })
           ],
-          [{ text: '🔄 Обновить', callback_data: 'my_back' }]
+          [ebtn('Обновить', 'repeat', { callback_data: 'my_back' })]
         ]
       },
       page: 0,
@@ -5721,28 +5849,28 @@ function buildMyCabinetView(uid, requestedPage = 0) {
   const approvedPct = total ? ((counters[STATUS.APPROVED] + counters[STATUS.PUBLISHED]) * 100 / total) : 0;
 
   let text =
-    `🎧 <b>МОЙ КАБИНЕТ</b> • <b>${total}</b> релизов\n` +
-    `✅ Одобрено: <b>${counters[STATUS.APPROVED]}</b> (<b>${approvedPct.toFixed(0)}%</b>)\n` +
-    `⏳ На отгрузке: <b>${counters[STATUS.ON_UPLOAD]}</b>\n` +
-    `🧠 На модерации: <b>${counters[STATUS.MODERATION]}</b>\n` +
-    `⚠️ На правках: <b>${counters[STATUS.NEEDS_FIX]}</b>\n` +
-    `❌ Отклонено: <b>${counters[STATUS.REJECTED]}</b>\n\n` +
-    `🎵 <b>${esc(rel?.name || 'Без названия')}</b>\n` +
-    `📝 Тип: <i>${esc(clean(rel?.type) || 'сингл')}</i>\n` +
-    `📅 Дата: <i>${esc(rel?.date || '—')}</i>\n` +
-    `👤 Артист: <i>${esc(rel?.nick || '—')}</i>\n` +
-    `🏷 Жанр: <i>${esc(rel?.genre || '—')}</i>\n` +
-    `📦 UPC: ${upcText}\n\n` +
-    `📊 Статус: ${statusEmoji(status)} <b>${esc(statusText(status))}</b>\n`;
+    `${ce('mic', '🎧')} <b>МОЙ КАБИНЕТ</b> • <b>${total}</b> релизов\n` +
+    `${ce('check', '✅')} Одобрено: <b>${counters[STATUS.APPROVED]}</b> (<b>${approvedPct.toFixed(0)}%</b>)\n` +
+    `${ce('hourglass', '⏳')} На отгрузке: <b>${counters[STATUS.ON_UPLOAD]}</b>\n` +
+    `${ce('ai', '🧠')} На модерации: <b>${counters[STATUS.MODERATION]}</b>\n` +
+    `${ce('edit', '✏️')} На правках: <b>${counters[STATUS.NEEDS_FIX]}</b>\n` +
+    `${ce('cross', '❌')} Отклонено: <b>${counters[STATUS.REJECTED]}</b>\n\n` +
+    `${ce('music', '🎵')} <b>${esc(rel?.name || 'Без названия')}</b>\n` +
+    `${ce('docLines', '📝')} Тип: <i>${esc(clean(rel?.type) || 'сингл')}</i>\n` +
+    `${ce('calendar', '📅')} Дата: <i>${esc(rel?.date || '—')}</i>\n` +
+    `${ce('profile', '👤')} Артист: <i>${esc(rel?.nick || '—')}</i>\n` +
+    `${ce('tag', '🏷')} Жанр: <i>${esc(rel?.genre || '—')}</i>\n` +
+    `${ce('cube', '📦')} UPC: ${upcText}\n\n` +
+    `${ce('stats', '📊')} Статус: ${statusEmojiHtml(status)} <b>${esc(statusText(status))}</b>\n`;
 
   if (status === STATUS.REJECTED && clean(rel?.reject_reason)) {
-    text += `❌ Причина: ${esc(rel.reject_reason)}\n`;
+    text += `${ce('cross', '❌')} Причина: ${esc(rel.reject_reason)}\n`;
   }
   if (status === STATUS.NEEDS_FIX && clean(rel?.moderator_comment)) {
-    text += `✏️ Правки: ${esc(rel.moderator_comment)}\n`;
+    text += `${ce('edit', '✏️')} Правки: ${esc(rel.moderator_comment)}\n`;
   }
 
-  text += `\n🗂 Карточка <b>${page + 1}</b> из <b>${total}</b>`;
+  text += `\n${ce('list', '🗂')} Карточка <b>${page + 1}</b> из <b>${total}</b>`;
 
   const prevPage = page > 0 ? page - 1 : total - 1;
   const nextPage = page < total - 1 ? page + 1 : 0;
@@ -5751,20 +5879,20 @@ function buildMyCabinetView(uid, requestedPage = 0) {
   if (total > 1) {
     rows.push([
       { text: `(${page + 1}/${total})`, callback_data: 'my_page_info' },
-      { text: '⬅️ Назад', callback_data: `my_page_${uid}_${prevPage}` },
-      { text: 'Далее ➡️', callback_data: `my_page_${uid}_${nextPage}` }
+      ebtn('Назад', 'back', { callback_data: `my_page_${uid}_${prevPage}` }),
+      ebtn('Далее', 'forward', { callback_data: `my_page_${uid}_${nextPage}` })
     ]);
   } else {
     rows.push([{ text: '(1/1)', callback_data: 'my_page_info' }]);
   }
 
   rows.push([
-    { text: '📄 Детали', callback_data: `release_details_${uid}_${current.idx}_${page}` },
-    { text: '🗑 Удалить', callback_data: `delete_release_${uid}_${current.idx}_${page}`, style: 'danger' }
+    ebtn('Детали', 'docLines', { callback_data: `release_details_${uid}_${current.idx}_${page}` }),
+    ebtn('Удалить', 'trash', { callback_data: `delete_release_${uid}_${current.idx}_${page}`, style: 'danger' })
   ]);
   rows.push([
-    { text: '➕ Новый', callback_data: 'report_text', style: 'primary' },
-    { text: '◀️ Меню', callback_data: 'main' }
+    ebtn('Новый', 'plus', { callback_data: 'report_text', style: 'primary' }),
+    ebtn('Меню', 'back', { callback_data: 'main' })
   ]);
 
   return { text, keyboard: { inline_keyboard: rows }, page, total };
@@ -5774,33 +5902,33 @@ function buildReleaseDetailsText(uid, idx, rel) {
   const yandexRaw = clean(rel?.yandex);
   const yandexText = yandexRaw === 'create_new_card' ? 'Создать новую карточку' : (yandexRaw || '.');
   const lines = [
-    '📝 <b>Информация о релизе</b>',
+    `${ce('docLines', '📝')} <b>Информация о релизе</b>`,
     '',
-    `🎵 <b>${esc(rel?.name || 'Без названия')}</b>`,
-    `📊 Статус: ${statusEmoji(status)} ${esc(statusText(status))}`,
+    `${ce('music', '🎵')} <b>${esc(rel?.name || 'Без названия')}</b>`,
+    `${ce('stats', '📊')} Статус: ${statusEmojiHtml(status)} ${esc(statusText(status))}`,
     '',
-    '📋 <b>Основное</b>',
+    `${ce('list', '📋')} <b>Основное</b>`,
     `Тип: <i>${esc(rel?.type || '—')}</i>`,
     `Жанр: <i>${esc(rel?.genre || '—')}</i>`,
     `Дата релиза: <i>${esc(rel?.date || '—')}</i>`,
     `Версия: <i>${esc(rel?.version || '—')}</i>`,
     '',
-    '👤 <b>Артист</b>',
+    `${ce('profile', '👤')} <b>Артист</b>`,
     `Ник: <i>${esc(rel?.nick || '—')}</i>`,
     `ФИО: <i>${esc(rel?.fio || '—')}</i>`,
     '',
-    '🔗 <b>Ссылки</b>',
+    `${ce('link', '🔗')} <b>Ссылки</b>`,
     `Файлы: <i>${esc(rel?.link || '—')}</i>`,
     `Яндекс: <i>${esc(yandexText)}</i>`,
     `Telegram: <i>${esc(rel?.tg || '—')}</i>`
   ];
-  if (clean(rel?.upc) && clean(rel?.upc) !== '.') lines.push(`\n📦 UPC: <code>${esc(rel.upc)}</code>`);
-  if (clean(rel?.isrc) && clean(rel?.isrc) !== '.') lines.push(`🔢 ISRC: <code>${esc(rel.isrc)}</code>`);
+  if (clean(rel?.upc) && clean(rel?.upc) !== '.') lines.push(`\n${ce('cube', '📦')} UPC: <code>${esc(rel.upc)}</code>`);
+  if (clean(rel?.isrc) && clean(rel?.isrc) !== '.') lines.push(`${ce('tag', '🔢')} ISRC: <code>${esc(rel.isrc)}</code>`);
   if (status === STATUS.REJECTED && clean(rel?.reject_reason)) {
-    lines.push('', `❌ <b>Причина отказа:</b> ${esc(rel.reject_reason)}`);
+    lines.push('', `${ce('cross', '❌')} <b>Причина отказа:</b> ${esc(rel.reject_reason)}`);
   }
   if (clean(rel?.moderator_comment)) {
-    lines.push('', `💬 <b>Комментарий модератора:</b> ${esc(rel.moderator_comment)}`);
+    lines.push('', `${ce('chat', '💬')} <b>Комментарий модератора:</b> ${esc(rel.moderator_comment)}`);
   }
   lines.push('', `🕒 Отправлено: <i>${esc(clean(rel?.submission_time).slice(0, 19) || '—')}</i>`);
   if (clean(rel?.moderation_time)) lines.push(`🕒 Обновлено: <i>${esc(clean(rel.moderation_time).slice(0, 19))}</i>`);
@@ -5893,33 +6021,33 @@ function adminPanelKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: '🎁 Бэкап БД', callback_data: 'admin_backup' },
-        { text: '🗂 Архив мод.', callback_data: 'admin_moderation_backup' }
+        ebtn('Бэкап БД', 'gift', { callback_data: 'admin_backup' }),
+        ebtn('Архив мод.', 'archive', { callback_data: 'admin_moderation_backup' })
       ],
       [
-        { text: '📊 Статистика', callback_data: 'admin_stats', style: 'primary' },
-        { text: '⏳ Ожидают', callback_data: 'admin_pending', style: 'primary' }
+        ebtn('Статистика', 'stats', { callback_data: 'admin_stats', style: 'primary' }),
+        ebtn('Ожидают', 'hourglass', { callback_data: 'admin_pending', style: 'primary' })
       ],
       [
-        { text: '🔄 Очистка', callback_data: 'admin_cleanup' },
-        { text: '📢 Рассылка', callback_data: 'admin_broadcast', style: 'primary' }
+        ebtn('Очистка', 'repeat', { callback_data: 'admin_cleanup' }),
+        ebtn('Рассылка', 'megaphone', { callback_data: 'admin_broadcast', style: 'primary' })
       ],
       [
-        { text: '📋 Все релизы', callback_data: 'admin_all_releases' },
-        { text: '⚠️ УДАЛИТЬ ВСЁ', callback_data: 'admin_cleanbase_confirm', style: 'danger' }
+        ebtn('Все релизы', 'list', { callback_data: 'admin_all_releases' }),
+        ebtn('УДАЛИТЬ ВСЁ', 'warn', { callback_data: 'admin_cleanbase_confirm', style: 'danger' })
       ],
-      [{ text: '🔁 Обновить', callback_data: 'admin_back' }]
+      [ebtn('Обновить', 'repeat', { callback_data: 'admin_back' })]
     ]
   };
 }
 
 function statsPeriodKeyboard(showBackToAdmin = true) {
   const rows = [
-    [{ text: '📅 Неделя', callback_data: 'stats_period_week', style: 'primary' }],
-    [{ text: '📅 Месяц', callback_data: 'stats_period_month', style: 'primary' }],
-    [{ text: '📅 Всё время', callback_data: 'stats_period_all' }]
+    [ebtn('Неделя', 'calendar', { callback_data: 'stats_period_week', style: 'primary' })],
+    [ebtn('Месяц', 'calendar', { callback_data: 'stats_period_month', style: 'primary' })],
+    [ebtn('Всё время', 'calendar', { callback_data: 'stats_period_all' })]
   ];
-  if (showBackToAdmin) rows.push([{ text: '🔙 В админ', callback_data: 'admin_back' }]);
+  if (showBackToAdmin) rows.push([ebtn('В админ', 'back', { callback_data: 'admin_back' })]);
   return { inline_keyboard: rows };
 }
 
@@ -5928,20 +6056,20 @@ function buildAdminPanelText() {
   const week = collectStats(buildPeriodMeta('week').cutoff);
   const awaiting = all.on_upload + all.moderation + all.needs_fix;
   const supabaseInfo = SUPABASE_SYNC_ENABLED
-    ? `🟢 Supabase: подключен (${esc(SUPABASE_RELEASES_TABLE)})`
-    : '🟡 Supabase: не настроен';
+    ? `${ce('check', '🟢')} Supabase: подключен (${esc(SUPABASE_RELEASES_TABLE)})`
+    : `${ce('warn', '🟡')} Supabase: не настроен`;
   return (
-    '❄️ <b>АДМИН-ПАНЕЛЬ</b> ❄️\n\n' +
-    '📊 <b>ОБЩАЯ СТАТИСТИКА:</b>\n' +
-    `👥 Пользователей: <b>${all.users_total}</b>\n` +
-    `🎧 Активных: <b>${all.users_active}</b>\n` +
-    `📦 Всего релизов: <b>${all.total}</b>\n` +
-    `⏳ Ожидает: <b>${awaiting}</b>\n` +
-    `✅ Одобрено: <b>${all.approved}</b>\n` +
-    `❌ Отклонено: <b>${all.rejected}</b>\n` +
-    `📢 Опубликовано: <b>${all.published}</b>\n` +
-    `📅 За 7 дней: <b>${week.total}</b>\n\n` +
-    '⚙️ <b>УПРАВЛЕНИЕ:</b>\n' +
+    `${ce('crystal', '❄️')} <b>АДМИН-ПАНЕЛЬ</b> ${ce('crystal', '❄️')}\n\n` +
+    `${ce('stats', '📊')} <b>ОБЩАЯ СТАТИСТИКА:</b>\n` +
+    `${ce('people', '👥')} Пользователей: <b>${all.users_total}</b>\n` +
+    `${ce('mic', '🎧')} Активных: <b>${all.users_active}</b>\n` +
+    `${ce('cube', '📦')} Всего релизов: <b>${all.total}</b>\n` +
+    `${ce('hourglass', '⏳')} Ожидает: <b>${awaiting}</b>\n` +
+    `${ce('check', '✅')} Одобрено: <b>${all.approved}</b>\n` +
+    `${ce('cross', '❌')} Отклонено: <b>${all.rejected}</b>\n` +
+    `${ce('megaphone', '📢')} Опубликовано: <b>${all.published}</b>\n` +
+    `${ce('calendar', '📅')} За 7 дней: <b>${week.total}</b>\n\n` +
+    `${ce('settings', '⚙️')} <b>УПРАВЛЕНИЕ:</b>\n` +
     '/backup — 📦 База релизов\n' +
     '/moderation_backup — 🗂 Архив модерации\n' +
     '/new — 🆕 Отметить «На отгрузке»\n' +
@@ -5992,7 +6120,7 @@ function buildPeriodStatsText(period) {
 
 function buildReleaseRow(uid, idx, rel) {
   const st = canonicalStatus(rel?.status);
-  return `${statusEmoji(st)} ${esc(shortTitle(rel?.name || 'Без названия', 42))} — ${esc(rel?.nick || '—')} (<code>${esc(uid)}</code>#${idx})`;
+  return `${statusEmojiHtml(st)} ${esc(shortTitle(rel?.name || 'Без названия', 42))} — ${esc(rel?.nick || '—')} (<code>${esc(uid)}</code>#${idx})`;
 }
 
 function collectReleasesFlat() {
@@ -6202,12 +6330,12 @@ async function runBroadcast(payload) {
 
 function buildBroadcastConfirmMarkup(recipientCount, isAlbum = false) {
   const rows = [
-    [{ text: `🚀 Отправить всем (${recipientCount})`, callback_data: 'broadcast_send', style: 'primary' }]
+    [ebtn(`Отправить всем (${recipientCount})`, 'send', { callback_data: 'broadcast_send', style: 'primary' })]
   ];
   if (!isAlbum) {
-    rows.push([{ text: `❄️ Отправить + кнопка «COLD RUSH»`, callback_data: 'broadcast_send_cr', style: 'success' }]);
+    rows.push([ebtn('Отправить + кнопка «COLD RUSH»', 'crystal', { callback_data: 'broadcast_send_cr', style: 'success' })]);
   }
-  rows.push([{ text: '❌ Отменить', callback_data: 'broadcast_cancel', style: 'danger' }]);
+  rows.push([ebtn('Отменить', 'cross', { callback_data: 'broadcast_cancel', style: 'danger' })]);
   return { inline_keyboard: rows };
 }
 
@@ -7395,7 +7523,7 @@ async function onMessage(msg) {
         const label = link ? `<a href="${esc(link)}">${title}</a>` : `<b>${title}</b>`;
         const nick = esc(shortTitle(it.rel?.nick || '—', 18));
         const upcPart = clean(it.rel?.upc) ? ` • <code>${esc(it.rel.upc)}</code>` : '';
-        lines.push(`${statusEmoji(it.st)} ${label} — ${nick} • <i>${esc(statusText(it.st))}</i>${upcPart}`);
+        lines.push(`${statusEmojiHtml(it.st)} ${label} — ${nick} • <i>${esc(statusText(it.st))}</i>${upcPart}`);
       }
       if (matches.length > 12) {
         lines.push('', `<i>Показаны первые 12 из ${matches.length}. Уточните запрос.</i>`);
@@ -7860,12 +7988,12 @@ async function onCallback(query) {
     return;
   }
   if (data === 'main') { await edit(welcomeText(), keyboardMain()); return; }
-  if (data === 'menu_distribution') { await edit('<b>Дистрибуция</b>\n\nВыберите действие:', keyboardDist()); return; }
-  if (data === 'menu_services') { await edit('<b>Сервисы</b>\n\nВыберите действие:', keyboardServices()); return; }
-  if (data === 'menu_cabinet') { await edit('<b>Кабинет</b>\n\nВыберите действие:', keyboardCabinet()); return; }
+  if (data === 'menu_distribution') { await edit(`${ce('music', '📀')} <b>Дистрибуция</b>\n\nВыберите действие:`, keyboardDist()); return; }
+  if (data === 'menu_services') { await edit(`${ce('bag', '💼')} <b>Сервисы</b>\n\nВыберите действие:`, keyboardServices()); return; }
+  if (data === 'menu_cabinet') { await edit(`${ce('profile', '👤')} <b>Кабинет</b>\n\nВыберите действие:`, keyboardCabinet()); return; }
   if (data === 'cabinet_sync_site') {
     const text =
-      '🔗 <b>Синхронизация с сайтом CXRNER MUSIC</b>\n\n' +
+      `${ce('linkSparkles', '🔗')} <b>Синхронизация с сайтом CXRNER MUSIC</b>\n\n` +
       'Объедините Telegram и сайт в <b>единый личный кабинет</b>:\n\n' +
       '• Все треки и анкеты, отправленные через бота или Mini App, автоматически отобразятся на сайте со всей информацией.\n' +
       '• Все релизы, отправленные через сайт, будут доступны для отслеживания в Telegram.\n' +
@@ -7879,15 +8007,15 @@ async function onCallback(query) {
       'После привязки вы сможете в один клик возвращаться в бот или Mini App.';
     const kb = {
       inline_keyboard: [
-        [{ text: '🌐 Открыть кабинет на сайте', url: 'https://cxrnermusic.vercel.app/dashboard', style: 'primary' }],
-        ...(hasValidWebAppUrl() ? [[{ text: '📱 Открыть Mini App', web_app: { url: webAppLaunchUrl() }, style: 'primary' }]] : []),
-        [{ text: '⬅️ Назад в кабинет', callback_data: 'menu_cabinet' }]
+        [ebtn('Открыть кабинет на сайте', 'globe', { url: 'https://cxrnermusic.vercel.app/dashboard', style: 'primary' })],
+        ...(hasValidWebAppUrl() ? [[ebtn('Открыть Mini App', 'tg', { web_app: { url: webAppLaunchUrl() }, style: 'primary' })]] : []),
+        [ebtn('Назад в кабинет', 'back', { callback_data: 'menu_cabinet' })]
       ]
     };
     await edit(text, kb);
     return;
   }
-  if (data === 'menu_community') { await edit('<b>Комьюнити</b>\n\nОфициальные площадки CXRNER MUSIC:', keyboardCommunity()); return; }
+  if (data === 'menu_community') { await edit(`${ce('globe', '🌐')} <b>Комьюнити</b>\n\nОфициальные площадки CXRNER MUSIC:`, keyboardCommunity()); return; }
   if (data === 'open_app' || data === 'report_app') {
     await sendWebappButton(chatId);
     return;
