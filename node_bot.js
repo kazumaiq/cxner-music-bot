@@ -2485,16 +2485,16 @@ function shouldStatusStayPinned(status) {
 
 const MOD_REASON_PRESETS = {
   reject: {
-    cov: { label: '🖼 Обложка', text: 'Обложка не соответствует требованиям площадок (размер, качество или текст).' },
-    snd: { label: '🎧 Звук / микс', text: 'Технические проблемы с аудиофайлом, клиппинг или низкое качество мастера.' },
-    rig: { label: '©️ Права / сэмплы', text: 'Не подтверждены авторские права или обнаружены неочищенные сэмплы/биты.' },
-    meta: { label: '📝 Метаданные', text: 'Ошибка в метаданных, ФИО, нике артиста или несоответствие требованиям DSP.' }
+    cov: { label: 'Обложка', emoji: 'photo', text: 'Обложка не соответствует требованиям площадок (размер, качество или текст).' },
+    snd: { label: 'Звук / микс', emoji: 'musicDownload', text: 'Технические проблемы с аудиофайлом, клиппинг или низкое качество мастера.' },
+    rig: { label: 'Права / сэмплы', emoji: 'shieldWarn', text: 'Не подтверждены авторские права или обнаружены неочищенные сэмплы/биты.' },
+    meta: { label: 'Метаданные', emoji: 'docLines', text: 'Ошибка в метаданных, ФИО, нике артиста или несоответствие требованиям DSP.' }
   },
   needfix: {
-    cov: { label: '🖼 Обложка 3000×3000', text: 'Замените обложку: нужен квадрат 3000×3000 JPG/PNG без рамок и лишнего текста.' },
-    meta: { label: '📝 Ник / ФИО / текст', text: 'Уточните или поправьте метаданные: название трека, ник или ФИО исполнителя.' },
-    wav: { label: '🔗 Файлы / WAV', text: 'Обновите ссылку на аудиофайл (нужен чистый WAV 16/24-bit 44.1 kHz) и обложку.' },
-    date: { label: '📅 Дата релиза', text: 'Сдвиньте дату релиза вперёд (минимум за 3 дня для сингла и 7 дней для альбома).' }
+    cov: { label: 'Обложка 3000×3000', emoji: 'photo', text: 'Замените обложку: нужен квадрат 3000×3000 JPG/PNG без рамок и лишнего текста.' },
+    meta: { label: 'Ник / ФИО / текст', emoji: 'edit', text: 'Уточните или поправьте метаданные: название трека, ник или ФИО исполнителя.' },
+    wav: { label: 'Файлы / WAV', emoji: 'link', text: 'Обновите ссылку на аудиофайл (нужен чистый WAV 16/24-bit 44.1 kHz) и обложку.' },
+    date: { label: 'Дата релиза', emoji: 'calendar', text: 'Сдвиньте дату релиза вперёд (минимум за 3 дня для сингла и 7 дней для альбома).' }
   }
 };
 
@@ -2505,14 +2505,15 @@ function moderationReplyPromptKeyboard(kind, uid, idx) {
   const entries = Object.entries(presets);
   const rows = [];
   for (let i = 0; i < entries.length; i += 2) {
-    const chunk = entries.slice(i, i + 2).map(([code, item]) => ({
-      text: item.label,
-      callback_data: `m_pr_${tag}_${code}_${uid}_${idx}`,
-      style
-    }));
+    const chunk = entries.slice(i, i + 2).map(([code, item]) =>
+      ebtn(item.label, item.emoji, {
+        callback_data: `m_pr_${tag}_${code}_${uid}_${idx}`,
+        style
+      })
+    );
     rows.push(chunk);
   }
-  rows.push([{ text: '✖️ Отменить ввод', callback_data: `m_pc_${uid}_${idx}` }]);
+  rows.push([ebtn('Отменить ввод', 'cross', { callback_data: `m_pc_${uid}_${idx}` })]);
   return { inline_keyboard: rows };
 }
 
@@ -2642,9 +2643,9 @@ function fmtForm(user, uid, r) {
   const cleanUname = clean(user?.username || '').replace(/^@+/, '');
   const u = cleanUname ? `@${cleanUname}` : 'нет';
   const src = clean(r.source || '');
-  let sourceLabel = '🤖 TELEGRAM';
-  if (src === 'web') sourceLabel = '🌐 САЙТ';
-  else if (src === 'mini_app') sourceLabel = '📱 MINI APP';
+  let sourceLabel = `${ce('tg', '🤖')} TELEGRAM`;
+  if (src === 'web') sourceLabel = `${ce('globe', '🌐')} САЙТ`;
+  else if (src === 'mini_app') sourceLabel = `${ce('tgIcon', '📱')} MINI APP`;
 
   const yandexRaw = clean(r.yandex || '');
   const yandexDisplay = yandexRaw === 'create_new_card'
@@ -2652,26 +2653,26 @@ function fmtForm(user, uid, r) {
     : (yandexRaw && yandexRaw !== '.' ? formatCardUrl(yandexRaw, 42) : '—');
 
   const lines = [
-    `🎵 <b>${esc(r.name || 'Без названия')}</b> <i>(${esc(r.type || 'сингл')} • ${esc(r.genre || '—')})</i>`,
-    `${esc(sourceLabel)} • От: ${esc(u)} (<code>${esc(r.telegram_id || uid || '—')}</code>)`,
+    `${ce('music', '🎵')} <b>${esc(r.name || 'Без названия')}</b> <i>(${esc(r.type || 'сингл')} • ${esc(r.genre || '—')})</i>`,
+    `${sourceLabel} • От: ${esc(u)} (<code>${esc(r.telegram_id || uid || '—')}</code>)`,
     '',
-    `🎤 <b>Артист:</b> ${esc(r.nick || '—')} <i>(${esc(r.fio || '—')})</i>`,
-    `📅 <b>Релиз:</b> ${esc(r.date || '—')} • <b>Версия:</b> ${esc(r.version || 'Оригинал')} • <b>Мат:</b> ${esc(r.mat || '—')}`,
-    `🎧 <b>Файлы:</b> ${formatCardUrl(r.link)}`,
-    `🟡 <b>Яндекс:</b> ${yandexDisplay}`,
-    `📱 <b>Контакт:</b> ${esc(r.tg || '—')}`
+    `${ce('mic', '🎤')} <b>Артист:</b> ${esc(r.nick || '—')} <i>(${esc(r.fio || '—')})</i>`,
+    `${ce('calendar', '📅')} <b>Релиз:</b> ${esc(r.date || '—')} • <b>Версия:</b> ${esc(r.version || 'Оригинал')} • <b>Мат:</b> ${esc(r.mat || '—')}`,
+    `${ce('musicDownload', '🎧')} <b>Файлы:</b> ${formatCardUrl(r.link)}`,
+    `${ce('star', '🟡')} <b>Яндекс:</b> ${yandexDisplay}`,
+    `${ce('tgIcon', '📱')} <b>Контакт:</b> ${esc(r.tg || '—')}`
   ];
 
   const extraFields = [];
   const sub = clean(r.subname || '');
-  if (sub && sub !== '.' && sub !== '-') extraFields.push(`✨ <b>Саб-название:</b> ${esc(sub)}`);
+  if (sub && sub !== '.' && sub !== '-') extraFields.push(`${ce('sparkles', '✨')} <b>Саб-название:</b> ${esc(sub)}`);
   const promo = clean(r.promo || '');
-  if (promo && promo !== '.' && promo !== '-') extraFields.push(`📢 <b>Промо:</b> ${esc(promo)}`);
+  if (promo && promo !== '.' && promo !== '-') extraFields.push(`${ce('megaphone', '📢')} <b>Промо:</b> ${esc(promo)}`);
   const comment = clean(r.comment || '');
-  if (comment && comment !== '.' && comment !== '-') extraFields.push(`💬 <b>Комментарий:</b> ${esc(comment)}`);
+  if (comment && comment !== '.' && comment !== '-') extraFields.push(`${ce('chat', '💬')} <b>Комментарий:</b> ${esc(comment)}`);
   const tracklist = clean(r.tracklist || '');
   if (r.type === 'альбом' && tracklist && tracklist !== '.' && tracklist !== '-') {
-    extraFields.push(`📋 <b>Tracklist:</b>\n${esc(tracklist)}`);
+    extraFields.push(`${ce('list', '📋')} <b>Tracklist:</b>\n${esc(tracklist)}`);
   }
 
   if (extraFields.length) {
@@ -3568,13 +3569,13 @@ async function startModerationReplyFlow(query, type, uid, idx) {
   let text = '';
   let replyMarkup = null;
   if (type === 'upc') {
-    text = '📦 Отправьте UPC код <b>ответом</b> на это сообщение (или на анкету релиза).';
-    replyMarkup = { inline_keyboard: [[{ text: '✖️ Отменить ввод', callback_data: `m_pc_${uid}_${idx}` }]] };
+    text = `${ce('cube', '📦')} Отправьте UPC код <b>ответом</b> на это сообщение (или на анкету релиза).`;
+    replyMarkup = { inline_keyboard: [[ebtn('Отменить ввод', 'cross', { callback_data: `m_pc_${uid}_${idx}` })]] };
   } else if (type === 'needfix_comment') {
-    text = '✏️ Выберите шаблон правок ниже или отправьте комментарий <b>ответом</b> на это сообщение (или на анкету релиза).';
+    text = `${ce('edit', '✏️')} Выберите шаблон правок ниже или отправьте комментарий <b>ответом</b> на это сообщение (или на анкету релиза).`;
     replyMarkup = moderationReplyPromptKeyboard('needfix', uid, idx);
   } else {
-    text = '❌ Выберите причину отклонения ниже или напишите свою <b>ответом</b> на это сообщение (или на анкету релиза).';
+    text = `${ce('cross', '❌')} Выберите причину отклонения ниже или напишите свою <b>ответом</b> на это сообщение (или на анкету релиза).`;
     replyMarkup = moderationReplyPromptKeyboard('reject', uid, idx);
   }
   const prompt = await replyInChat(query.message, text, {
@@ -4090,37 +4091,37 @@ async function sendFormStep(chatId, uid) {
   if (!s) return;
 
   if (s.step === 'type') {
-    await sendText(chatId, '🧾 <b>Анкета релиза</b>\n\nВыберите тип релиза:', {
+    await sendText(chatId, `${ce('docLines', '🧾')} <b>Анкета релиза</b>\n\nВыберите тип релиза:`, {
       parse_mode: 'HTML',
       reply_markup: {
         inline_keyboard: [
           [
-            { text: '🎵 Сингл', callback_data: 'form_type_single' },
-            { text: '📀 Альбом', callback_data: 'form_type_album' }
+            ebtn('Сингл', 'music', { callback_data: 'form_type_single' }),
+            ebtn('Альбом', 'stack', { callback_data: 'form_type_album' })
           ],
-          [{ text: '✖️ Отмена', callback_data: 'form_cancel' }]
+          [ebtn('Отмена', 'cross', { callback_data: 'form_cancel' })]
         ]
       }
     });
     return;
   }
-  if (s.step === 'name') { await sendText(chatId, '🎵 Название релиза:'); return; }
+  if (s.step === 'name') { await sendText(chatId, `${ce('music', '🎵')} Название релиза:`); return; }
   if (s.step === 'subname') {
     await sendText(
       chatId,
-      '✨ Саб-название (если нет, отправьте точку "."):\n<i>ℹ️ Саб-название — это дополнительная подпись к названию релиза. Пример: Remix, Slowed, Instrumental, Extended Mix.</i>'
+      `${ce('sparkles', '✨')} Саб-название (если нет, отправьте точку "."):\n<i>${ce('info', 'ℹ️')} Саб-название — это дополнительная подпись к названию релиза. Пример: Remix, Slowed, Instrumental, Extended Mix.</i>`
     );
     return;
   }
   if (s.step === 'has_lyrics') {
-    await sendText(chatId, '🗣 Есть слова в релизе?', {
+    await sendText(chatId, `${ce('mic', '🗣')} Есть слова в релизе?`, {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: '✅ Да', callback_data: 'form_lyrics_yes' },
-            { text: '🎼 Нет, инструментал', callback_data: 'form_lyrics_no' }
+            ebtn('Да', 'check', { callback_data: 'form_lyrics_yes' }),
+            ebtn('Нет, инструментал', 'sliders', { callback_data: 'form_lyrics_no' })
           ],
-          [{ text: '✖️ Отмена', callback_data: 'form_cancel' }]
+          [ebtn('Отмена', 'cross', { callback_data: 'form_cancel' })]
         ]
       }
     });
@@ -4129,54 +4130,54 @@ async function sendFormStep(chatId, uid) {
   if (s.step === 'nick') {
     await sendText(
       chatId,
-      '🎤 Ник исполнителя:\n<i>ℹ️ Это сценическое имя артиста, которое будет отображаться на стриминговых сервисах.</i>'
+      `${ce('mic', '🎤')} Ник исполнителя:\n<i>${ce('info', 'ℹ️')} Это сценическое имя артиста, которое будет отображаться на стриминговых сервисах.</i>`
     );
     return;
   }
   if (s.step === 'fio') {
     await sendText(
       chatId,
-      '🪪 ФИО исполнителя:\n<i>ℹ️ Укажите настоящее имя исполнителя. Это требуется для документов и авторских прав.</i>'
+      `${ce('profile', '🪪')} ФИО исполнителя:\n<i>${ce('info', 'ℹ️')} Укажите настоящее имя исполнителя. Это требуется для документов и авторских прав.</i>`
     );
     return;
   }
   if (s.step === 'date') {
     await sendText(
       chatId,
-      '📅 Дата релиза в формате ДД.ММ.ГГГГ:\n<i>ℹ️ Укажите дату выхода релиза на площадках минимум за 4 дня.</i>'
+      `${ce('calendar', '📅')} Дата релиза в формате ДД.ММ.ГГГГ:\n<i>${ce('info', 'ℹ️')} Укажите дату выхода релиза на площадках минимум за 4 дня.</i>`
     );
     return;
   }
   if (s.step === 'version') {
     await sendText(
       chatId,
-      '🧩 Версия релиза (или "Оригинал"):\n<i>ℹ️ Если это обычная версия трека — напишите "-". Если другая версия: Remix, Slowed, Sped Up, Instrumental.</i>'
+      `${ce('tag', '🧩')} Версия релиза (или "Оригинал"):\n<i>${ce('info', 'ℹ️')} Если это обычная версия трека — напишите "-". Если другая версия: Remix, Slowed, Sped Up, Instrumental.</i>`
     );
     return;
   }
   if (s.step === 'genre') {
     await sendText(
       chatId,
-      '🏷 Жанр:\n<i>ℹ️ Укажите основной жанр трека. Примеры: Phonk, Brazilian Funk, Hip-Hop, Trap, EDM.</i>'
+      `${ce('tag', '🏷')} Жанр:\n<i>${ce('info', 'ℹ️')} Укажите основной жанр трека. Примеры: Phonk, Brazilian Funk, Hip-Hop, Trap, EDM.</i>`
     );
     return;
   }
   if (s.step === 'link') {
     await sendText(
       chatId,
-      '🔗 Ссылка на файлы (http/https):\n<i>ℹ️ В ссылке на Яндекс/Google Диск должна быть папка со следующими файлами: 1) обложка релиза JPG 3000x3000; 2) трек WAV 44100Hz 16 или 24 bit; 3) скриншот(ы) проекта как доказательство авторства.</i>'
+      `${ce('link', '🔗')} Ссылка на файлы (http/https):\n<i>${ce('info', 'ℹ️')} В ссылке на Яндекс/Google Диск должна быть папка со следующими файлами: 1) обложка релиза JPG 3000x3000; 2) трек WAV 44100Hz 16 или 24 bit; 3) скриншот(ы) проекта как доказательство авторства.</i>`
     );
     return;
   }
   if (s.step === 'yandex') {
     await sendText(
       chatId,
-      '🟡 Ссылка на карточку артиста в Яндекс Музыке:\n<i>ℹ️ Отправьте ссылку на существующую карточку артиста. Если карточки нет — нажмите кнопку "Создать новую карточку".</i>\nОтправьте URL, точку "." или нажмите кнопку ниже.',
+      `${ce('star', '🟡')} Ссылка на карточку артиста в Яндекс Музыке:\n<i>${ce('info', 'ℹ️')} Отправьте ссылку на существующую карточку артиста. Если карточки нет — нажмите кнопку "Создать новую карточку".</i>\nОтправьте URL, точку "." или нажмите кнопку ниже.`,
       {
       reply_markup: {
         inline_keyboard: [
-          [{ text: '➕ Создать новую карточку', callback_data: 'form_yandex_new_card' }],
-          [{ text: '✖️ Отмена', callback_data: 'form_cancel' }]
+          [ebtn('Создать новую карточку', 'plus', { callback_data: 'form_yandex_new_card' })],
+          [ebtn('Отмена', 'cross', { callback_data: 'form_cancel' })]
         ]
       }
     }
@@ -4186,15 +4187,15 @@ async function sendFormStep(chatId, uid) {
   if (s.step === 'mat') {
     await sendText(
       chatId,
-      '⚠️ Есть ненормативная лексика?\n<i>ℹ️ Выберите "Да", если в тексте трека присутствует мат. Если трек чистый — выберите "Нет".</i>',
+      `${ce('warn', '⚠️')} Есть ненормативная лексика?\n<i>${ce('info', 'ℹ️')} Выберите "Да", если в тексте трека присутствует мат. Если трек чистый — выберите "Нет".</i>`,
       {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: '✅ Да', callback_data: 'form_mat_yes' },
-            { text: '👌 Нет', callback_data: 'form_mat_no' }
+            ebtn('Да', 'warn', { callback_data: 'form_mat_yes' }),
+            ebtn('Нет', 'check', { callback_data: 'form_mat_no' })
           ],
-          [{ text: '✖️ Отмена', callback_data: 'form_cancel' }]
+          [ebtn('Отмена', 'cross', { callback_data: 'form_cancel' })]
         ]
       }
     }
@@ -4204,32 +4205,32 @@ async function sendFormStep(chatId, uid) {
   if (s.step === 'promo') {
     await sendText(
       chatId,
-      '📢 Промо-текст (или точка "."):\n<i>ℹ️ Это описание релиза для редакторов площадок. Кратко опишите стиль трека, атмосферу и для каких плейлистов он подходит.</i>'
+      `${ce('megaphone', '📢')} Промо-текст (или точка "."):\n<i>${ce('info', 'ℹ️')} Это описание релиза для редакторов площадок. Кратко опишите стиль трека, атмосферу и для каких плейлистов он подходит.</i>`
     );
     return;
   }
   if (s.step === 'comment') {
     await sendText(
       chatId,
-      '💬 Комментарий (или точка "."):\n<i>ℹ️ Дополнительная информация для модераторов. Можно оставить пустым.</i>'
+      `${ce('chat', '💬')} Комментарий (или точка "."):\n<i>${ce('info', 'ℹ️')} Дополнительная информация для модераторов. Можно оставить пустым.</i>`
     );
     return;
   }
-  if (s.step === 'tracklist') { await sendText(chatId, '📋 Tracklist для альбома (обязательно):'); return; }
+  if (s.step === 'tracklist') { await sendText(chatId, `${ce('list', '📋')} Tracklist для альбома (обязательно):`); return; }
   if (s.step === 'tg') {
     await sendText(
       chatId,
-      '📱 Контакт Telegram для связи (@username):\n<i>ℹ️ Укажите ваш Telegram username для связи с менеджером.</i>'
+      `${ce('tgIcon', '📱')} Контакт Telegram для связи (@username):\n<i>${ce('info', 'ℹ️')} Укажите ваш Telegram username для связи с менеджером.</i>`
     );
     return;
   }
   if (s.step === 'confirm') {
     const preview = fmtForm(s.user, s.uid, s.form);
-    await sendText(chatId, `🧾 <b>Проверьте анкету</b>\n\n${preview}`, {
+    await sendText(chatId, `${ce('docLines', '🧾')} <b>Проверьте анкету</b>\n\n${preview}`, {
       parse_mode: 'HTML'
     });
     const warningText =
-      '⚠️ Перед отправкой релиза внимательно проверьте анкету. Отправляя релиз в модерацию, вы подтверждаете, что:\n' +
+      `${ce('warn', '⚠️')} Перед отправкой релиза внимательно проверьте анкету. Отправляя релиз в модерацию, вы подтверждаете, что:\n` +
       '• все данные указаны корректно\n' +
       '• файлы соответствуют требованиям\n' +
       '• обложка соответствует правилам площадок\n' +
@@ -4245,8 +4246,8 @@ async function sendFormStep(chatId, uid) {
     await sendText(chatId, warningText, {
       reply_markup: {
         inline_keyboard: [
-          [{ text: '✅ Подтвердить и отправить', callback_data: 'form_confirm_send' }],
-          [{ text: '❌ Отмена', callback_data: 'form_cancel' }]
+          [ebtn('Подтвердить и отправить', 'check', { callback_data: 'form_confirm_send', style: 'success' })],
+          [ebtn('Отмена', 'cross', { callback_data: 'form_cancel' })]
         ]
       }
     });
@@ -4262,7 +4263,7 @@ function parseYesNoText(value) {
 
 async function startTextForm(chatId, uid, user) {
   createFormSession(uid, user);
-  await sendText(chatId, '🧾 Анкета релиза запущена.\n\nЗаполняйте шаги по очереди.\nДля отмены в любой момент: /cancel');
+  await sendText(chatId, `${ce('docLines', '🧾')} Анкета релиза запущена.\n\nЗаполняйте шаги по очереди.\nДля отмены в любой момент: /cancel`);
   await sendFormStep(chatId, uid);
 }
 
@@ -4543,7 +4544,7 @@ async function startCoverFlow(chatId, uid, user) {
       tg: ''
     }
   };
-  await sendText(chatId, '📦 <b>Заказ обложки — шаг 1/6</b>\n\nОтправьте референс: текстом/ссылкой или фото.', {
+  await sendText(chatId, `${ce('photo', '🎨')} <b>Заказ обложки — шаг 1/6</b>\n\nОтправьте референс: текстом/ссылкой или фото.`, {
     parse_mode: 'HTML'
   });
 }
@@ -4575,7 +4576,7 @@ async function handleCoverMessage(msg) {
       return true;
     }
     s.step = 'colors';
-    await sendText(chatId, '🎨 <b>Шаг 2/6</b>\n\nКакие основные цвета должны быть в обложке?', { parse_mode: 'HTML' });
+    await sendText(chatId, `${ce('brushSparkles', '🎨')} <b>Шаг 2/6</b>\n\nКакие основные цвета должны быть в обложке?`, { parse_mode: 'HTML' });
     return true;
   }
 
@@ -4583,7 +4584,7 @@ async function handleCoverMessage(msg) {
     if (!text) { await sendText(chatId, 'Опишите цвета текстом.'); return true; }
     s.data.colors = text;
     s.step = 'title';
-    await sendText(chatId, '✍️ <b>Шаг 3/6</b>\n\nНазвание релиза (как написать на обложке):', { parse_mode: 'HTML' });
+    await sendText(chatId, `${ce('edit', '✍️')} <b>Шаг 3/6</b>\n\nНазвание релиза (как написать на обложке):`, { parse_mode: 'HTML' });
     return true;
   }
 
@@ -4591,14 +4592,14 @@ async function handleCoverMessage(msg) {
     if (!text) { await sendText(chatId, 'Введите название релиза.'); return true; }
     s.data.title = text;
     s.step = 'prefs';
-    await sendText(chatId, '📝 <b>Шаг 4/6</b>\n\nВаши пожелания/комментарии по дизайну:', { parse_mode: 'HTML' });
+    await sendText(chatId, `${ce('docLines', '📝')} <b>Шаг 4/6</b>\n\nВаши пожелания/комментарии по дизайну:`, { parse_mode: 'HTML' });
     return true;
   }
 
   if (s.step === 'prefs') {
     s.data.prefs = text || '.';
     s.step = 'tg';
-    await sendText(chatId, '📱 <b>Шаг 5/6</b>\n\nУкажите ваш Telegram для связи:', { parse_mode: 'HTML' });
+    await sendText(chatId, `${ce('tgIcon', '📱')} <b>Шаг 5/6</b>\n\nУкажите ваш Telegram для связи:`, { parse_mode: 'HTML' });
     return true;
   }
 
@@ -4607,7 +4608,7 @@ async function handleCoverMessage(msg) {
     s.data.tg = text;
     s.step = 'wait_screenshot';
     await sendText(chatId,
-      '💳 <b>Шаг 6/6 — Оплата 500₽</b>\n\n' +
+      `${ce('diamond', '💳')} <b>Шаг 6/6 — Оплата 500₽</b>\n\n` +
       'Карта MIR\n<code>2200 7004 9056 2443</code>\n\n' +
       'Карта VISA\n<code>4177 4901 8116 9097</code>\n\n' +
       'USDT TRC20\n<code>TW5awCiuhfpAoLGvu1WXXWzKHbgEEDbv1x</code>\n\n' +
@@ -4624,13 +4625,13 @@ async function handleCoverMessage(msg) {
     }
 
     const caption =
-      '📌 <b>ЗАКАЗ ОБЛОЖКИ</b>\n' +
-      `От: @${esc(msg.from?.username || '')} (ID: <code>${esc(uid)}</code>)\n` +
-      `Название: ${esc(s.data.title || '—')}\n` +
-      `Цвета: ${esc(s.data.colors || '—')}\n` +
-      `Пожелания: ${esc(s.data.prefs || '.')}\n` +
-      `TG: ${esc(s.data.tg || '—')}\n` +
-      `Референс: ${esc(s.data.reference_text || 'фото')}`;
+      `${ce('pin', '📌')} <b>ЗАКАЗ ОБЛОЖКИ</b>\n` +
+      `${ce('profile', '👤')} От: @${esc(msg.from?.username || '')} (ID: <code>${esc(uid)}</code>)\n` +
+      `${ce('music', '🎵')} Название: ${esc(s.data.title || '—')}\n` +
+      `${ce('brushSparkles', '🎨')} Цвета: ${esc(s.data.colors || '—')}\n` +
+      `${ce('docLines', '📝')} Пожелания: ${esc(s.data.prefs || '.')}\n` +
+      `${ce('tgIcon', '📱')} TG: ${esc(s.data.tg || '—')}\n` +
+      `${ce('photo', '🖼')} Референс: ${esc(s.data.reference_text || 'фото')}`;
 
     try {
       const sent = await tg('sendPhoto', moderationPayload({
@@ -4639,14 +4640,14 @@ async function handleCoverMessage(msg) {
         parse_mode: 'HTML'
       }));
       await pinModerationMessage(sent.message_id);
-      await sendText(chatId, '✅ Заказ обложки отправлен в модерацию.');
+      await sendText(chatId, `${ce('check', '✅')} Заказ обложки отправлен в модерацию.`);
       resetCoverSession(uid);
     } catch (e) {
       const msgErr = clean(e?.message || e);
       console.error('[COVER] submit failed:', msgErr || e);
       await verifyModerationChatAccess(true);
       const hint = moderationErrorHint(msgErr);
-      await sendText(chatId, `❌ Не удалось отправить заказ.${hint ? `\n${esc(hint)}` : '\nПопробуйте ещё раз.'}`);
+      await sendText(chatId, `${ce('cross', '❌')} Не удалось отправить заказ.${hint ? `\n${esc(hint)}` : '\nПопробуйте ещё раз.'}`);
     }
     return true;
   }
@@ -4662,62 +4663,62 @@ async function startPromoFlow(chatId, uid, user) {
     step: 'artist',
     data: {}
   };
-  await sendText(chatId, '📝 <b>Промо-текст — шаг 1/13</b>\n\nУкажите имя артиста:', { parse_mode: 'HTML' });
+  await sendText(chatId, `${ce('megaphone', '📝')} <b>Промо-текст — шаг 1/13</b>\n\nУкажите имя артиста:`, { parse_mode: 'HTML' });
 }
 
 async function sendPromoStep(chatId, uid) {
   const s = getPromoSession(uid);
   if (!s) return;
   if (s.step === 'project_type') {
-    await sendText(chatId, 'Укажите тип проекта:', {
+    await sendText(chatId, `${ce('people', '👥')} Укажите тип проекта:`, {
       reply_markup: {
         inline_keyboard: [[
-          { text: '🎤 Solo', callback_data: 'promo_project_solo' },
-          { text: '🎵 Feat', callback_data: 'promo_project_feat' }
+          ebtn('Solo', 'mic', { callback_data: 'promo_project_solo' }),
+          ebtn('Feat', 'people', { callback_data: 'promo_project_feat' })
         ]]
       }
     });
     return;
   }
-  if (s.step === 'release_name') { await sendText(chatId, 'Шаг 3/13: Название релиза:'); return; }
+  if (s.step === 'release_name') { await sendText(chatId, `${ce('music', '🎵')} Шаг 3/13: Название релиза:`); return; }
   if (s.step === 'release_kind') {
-    await sendText(chatId, 'Шаг 4/13: Тип релиза:', {
+    await sendText(chatId, `${ce('docLines', '📀')} Шаг 4/13: Тип релиза:`, {
       reply_markup: {
         inline_keyboard: [[
-          { text: '🎵 Сингл', callback_data: 'promo_kind_single' },
-          { text: '💿 EP', callback_data: 'promo_kind_ep' },
-          { text: '📀 Альбом', callback_data: 'promo_kind_album' }
+          ebtn('Сингл', 'music', { callback_data: 'promo_kind_single' }),
+          ebtn('EP', 'cube', { callback_data: 'promo_kind_ep' }),
+          ebtn('Альбом', 'stack', { callback_data: 'promo_kind_album' })
         ]]
       }
     });
     return;
   }
-  if (s.step === 'genre_main') { await sendText(chatId, 'Шаг 5/13: Жанр (основной):'); return; }
-  if (s.step === 'genre_extra') { await sendText(chatId, 'Шаг 6/13: +1 доп.жанр (или "-"):'); return; }
-  if (s.step === 'mood') { await sendText(chatId, 'Шаг 7/13: Настроение (2-4 слова):'); return; }
-  if (s.step === 'vibe') { await sendText(chatId, 'Шаг 8/13: Вайб / образ:'); return; }
-  if (s.step === 'sound') { await sendText(chatId, 'Шаг 9/13: Звучание:'); return; }
+  if (s.step === 'genre_main') { await sendText(chatId, `${ce('tag', '🏷')} Шаг 5/13: Жанр (основной):`); return; }
+  if (s.step === 'genre_extra') { await sendText(chatId, `${ce('plus', '➕')} Шаг 6/13: +1 доп.жанр (или "-"):`); return; }
+  if (s.step === 'mood') { await sendText(chatId, `${ce('sparkles', '✨')} Шаг 7/13: Настроение (2-4 слова):`); return; }
+  if (s.step === 'vibe') { await sendText(chatId, `${ce('idea', '💡')} Шаг 8/13: Вайб / образ:`); return; }
+  if (s.step === 'sound') { await sendText(chatId, `${ce('sliders', '🎛')} Шаг 9/13: Звучание:`); return; }
   if (s.step === 'vocal') {
-    await sendText(chatId, 'Шаг 10/13: Вокал:', {
+    await sendText(chatId, `${ce('mic', '🎤')} Шаг 10/13: Вокал:`, {
       reply_markup: {
         inline_keyboard: [
-          [{ text: '❌ Без вокала', callback_data: 'promo_vocal_no' }],
+          [ebtn('Без вокала', 'cross', { callback_data: 'promo_vocal_no' })],
           [
-            { text: '🎤 Мужской', callback_data: 'promo_vocal_male' },
-            { text: '👩 Женский', callback_data: 'promo_vocal_female' }
+            ebtn('Мужской', 'mic', { callback_data: 'promo_vocal_male' }),
+            ebtn('Женский', 'mic', { callback_data: 'promo_vocal_female' })
           ]
         ]
       }
     });
     return;
   }
-  if (s.step === 'emotion') { await sendText(chatId, 'Шаг 11/13: Эмоция трека:'); return; }
-  if (s.step === 'country') { await sendText(chatId, 'Шаг 12/13: Страна артиста:'); return; }
-  if (s.step === 'usecase') { await sendText(chatId, 'Шаг 13/13: Где трек работает лучше всего?'); return; }
+  if (s.step === 'emotion') { await sendText(chatId, `${ce('lightning', '⚡')} Шаг 11/13: Эмоция трека:`); return; }
+  if (s.step === 'country') { await sendText(chatId, `${ce('globe', '🌐')} Шаг 12/13: Страна артиста:`); return; }
+  if (s.step === 'usecase') { await sendText(chatId, `${ce('megaphone', '📢')} Шаг 13/13: Где трек работает лучше всего?`); return; }
   if (s.step === 'done') {
     const packet = generatePromoPacket(s.data);
     await sendText(chatId, packet);
-    await sendText(chatId, '✅ Промо-пакет готов.');
+    await sendText(chatId, `${ce('check', '✅')} Промо-пакет готов.`);
     resetPromoSession(uid);
   }
 }
@@ -5107,32 +5108,32 @@ function buildColdRushModerationCardText(sub) {
       ? 'REJECTED'
       : 'NEW SUBMISSION';
   const headline = n.status === 'approved'
-    ? '❄️ <b>COLD RUSH · Заявка принята</b>'
+    ? `${ce('crystal', '❄️')} <b>COLD RUSH · Заявка принята</b>`
     : n.status === 'rejected'
-      ? '❄️ <b>COLD RUSH · Заявка отклонена</b>'
-      : '❄️ <b>COLD RUSH · Новая подача от артиста</b>';
+      ? `${ce('crystal', '❄️')} <b>COLD RUSH · Заявка отклонена</b>`
+      : `${ce('crystal', '❄️')} <b>COLD RUSH · Новая подача от артиста</b>`;
   const tgHandle = n.telegram_username
     ? `@${esc(n.telegram_username)} (<code>${esc(n.telegram_id)}</code>)`
     : `<a href="tg://user?id=${esc(n.telegram_id)}">ID ${esc(n.telegram_id)}</a>`;
   const audioLine = n.audio_url
-    ? `🔗 <a href="${esc(n.audio_url)}">Открыть демо по ссылке</a>`
-    : `🎵 <code>${esc(n.audio_file_name || 'track_demo.wav')}</code>`;
+    ? `${ce('link', '🔗')} <a href="${esc(n.audio_url)}">Открыть демо по ссылке</a>`
+    : `${ce('music', '🎵')} <code>${esc(n.audio_file_name || 'track_demo.wav')}</code>`;
 
   const lines = [
     headline,
-    `🏷 <code>${badge}</code>  ·  🆔 <code>${esc(n.id)}</code>`,
+    `${ce('tag', '🏷')} <code>${badge}</code>  ·  ${ce('info', '🆔')} <code>${esc(n.id)}</code>`,
     '',
-    `Артист: <b>${esc(n.artist_name)}</b>`,
-    `Название трека: <b>${esc(n.track_name)}</b>`,
-    `Жанр: <b>${esc(n.genre)}</b>`,
-    `Telegram: ${tgHandle}`,
-    `Соцсеть / профиль: ${formatColdRushSocialDisplay(n.social_url)}`,
+    `${ce('profile', '👤')} Артист: <b>${esc(n.artist_name)}</b>`,
+    `${ce('music', '🎵')} Название трека: <b>${esc(n.track_name)}</b>`,
+    `${ce('sliders', '🎛')} Жанр: <b>${esc(n.genre)}</b>`,
+    `${ce('tg', '✈️')} Telegram: ${tgHandle}`,
+    `${ce('globe', '🌐')} Соцсеть / профиль: ${formatColdRushSocialDisplay(n.social_url)}`,
     '',
-    '<b>Аудиоматериал</b>',
+    `${ce('musicDownload', '🎧')} <b>Аудиоматериал</b>`,
     audioLine,
-    '<i>Права на материал подтверждены артистом при подаче.</i>',
+    `<i>${ce('shieldCheck', '🛡')} Права на материал подтверждены артистом при подаче.</i>`,
     '',
-    `Статус: <b>${coldRushStatusLabel(n.status)}</b>`
+    `${ce('stats', '📊')} Статус: <b>${coldRushStatusLabel(n.status)}</b>`
   ];
   if (n.status !== 'pending' && (n.moderator_username || n.moderator_id)) {
     const modLabel = n.moderator_username ? `@${esc(n.moderator_username)}` : `ID ${esc(n.moderator_id)}`;
