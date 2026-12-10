@@ -28,6 +28,7 @@ function getDist4() {
       saveModDb,
       submitReleaseToModeration,
       getBotToken: () => TOKEN,
+      getApiBase: () => TELEGRAM_API_BASE,
       isUserVerified: (uid) => Boolean(db && db._verified && db._verified[String(uid)]),
     });
   }
@@ -791,7 +792,8 @@ function saveCab() {
 function exportReleases() {
   const out = { updated_at: new Date().toISOString(), users: {} };
   for (const [uid, items] of Object.entries(db || {})) {
-    const list = Array.isArray(items) ? items : [];
+    if (String(uid).startsWith('_') || !Array.isArray(items)) continue;
+    const list = items;
     out.users[uid] = list.map((r, i) => ({
       id: i,
       type: r.type || '',
@@ -6953,6 +6955,7 @@ async function onCallback(query) {
       await sendText(chatId, '❌ Доступ запрещён.');
       return;
     }
+    resetAllSessions(String(query.from.id), 'broadcast');
     setBroadcastSession(String(query.from.id), true);
     await sendText(chatId, broadcastPromptText());
     return;
