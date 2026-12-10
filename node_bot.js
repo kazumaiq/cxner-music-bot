@@ -4079,6 +4079,7 @@ function resetAllSessions(uid, except = '') {
   if (except !== 'promo') delete promoSessions[key];
   if (except !== 'broadcast') setBroadcastSession(key, false);
   if (except !== 'link') delete linkAwaitSessions[key];
+  if (except !== 'd4' && _dist4Instance) _dist4Instance.setSession(key, null);
 }
 
 function createFormSession(uid, user) {
@@ -6820,6 +6821,7 @@ async function onMessage(msg) {
       );
       return;
     }
+    resetAllSessions(uid, 'broadcast');
     setBroadcastSession(uid, true);
     await sendText(chatId, broadcastPromptText());
     return;
