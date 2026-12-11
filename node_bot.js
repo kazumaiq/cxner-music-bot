@@ -29,6 +29,7 @@ function getDist4() {
       submitReleaseToModeration,
       getBotToken: () => TOKEN,
       getApiBase: () => TELEGRAM_API_BASE,
+      isSupabaseEnabled: () => SUPABASE_SYNC_ENABLED,
       isUserVerified: (uid) => Boolean(db && db._verified && db._verified[String(uid)]),
     });
   }
