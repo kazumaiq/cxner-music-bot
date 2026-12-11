@@ -686,6 +686,10 @@
   function renderWizTracks() {
     const host = $('#wizTracksList');
     if (!host) return;
+    const isSingle = ($('#wizType')?.value || 'Single') === 'Single';
+    if (isSingle && wizV4.tracks.length > 1) wizV4.tracks = wizV4.tracks.slice(0, 1);
+    const addBtn = $('#wizAddTrackBtn');
+    if (addBtn) addBtn.classList.toggle('is-hidden', isSingle);
     host.innerHTML = wizV4.tracks
       .map(
         (t, idx) => `
@@ -723,6 +727,7 @@
     if (addBtn && !addBtn.dataset.bound) {
       addBtn.dataset.bound = '1';
       addBtn.addEventListener('click', () => {
+        if (($('#wizType')?.value || 'Single') === 'Single') return toast('В Single может быть только 1 трек');
         wizV4.tracks.push({ title: '', subname: '', version: 'Original', explicit: false, has_vocals: true, is_instrumental: false, wavMeta: null, wavName: '' });
         renderWizTracks();
       });
