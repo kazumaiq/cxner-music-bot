@@ -8173,6 +8173,65 @@ function startStaticServer() {
         }).catch((e) => sendJson(res, 400, { ok: false, error: clean(e?.message || e) }));
         return;
       }
+      if (u.pathname === '/api/webapp/v4/upload' && req.method === 'POST') {
+        const initData = clean(req.headers['x-telegram-init-data'] || u.searchParams.get('initData') || '');
+        const check = verifyTelegramInitData(initData);
+        if (!check.ok || !check.user?.id) {
+          sendJson(res, 403, { ok: false, error: 'Telegram initData validation failed' });
+          return;
+        }
+        const uid = String(check.user.id);
+        const kind = clean(req.headers['x-file-kind'] || u.searchParams.get('kind') || 'other').toLowerCase();
+        const rawName = decodeURIComponent(clean(req.headers['x-file-name'] || u.searchParams.get('name') || 'file.bin'));
+        const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'file.bin';
+        const chunks = [];
+        let total = 0;
+        const maxBytes = 50 * 1024 * 1024;
+        req.on('data', (chunk) => {
+          total += chunk.length;
+          if (total <= maxBytes) chunks.push(chunk);
+          else req.destroy();
+        });
+        req.on('end', () => {
+          if (total > maxBytes || total === 0) {
+            sendJson(res, 413, { ok: false, error: total === 0 ? 'Пустой файл' : 'Файл больше 50 МБ — используйте облачную ссылку' });
+            return;
+          }
+          const buf = Buffer.concat(chunks);
+          const fv = require('./lib/fileValidator');
+          let vRes = { ok: true, meta: {} };
+          if (kind === 'cover') vRes = fv.validateCover(buf, safeName, buf.length);
+          else if (kind === 'wav') vRes = fv.validateWav(buf, safeName, buf.length);
+          else if (kind === 'proof') {
+            const p = fv.inspectImageProofBuffer(buf);
+            vRes = { ok: Boolean(p.valid), error: p.reason, meta: p };
+          } else if (kind === 'videoshot') vRes = fv.validateVideoShot(buf, safeName, buf.length);
+
+          if (!vRes.ok) {
+            sendJson(res, 422, { ok: false, error: vRes.error || 'Файл не соответствует требованиям' });
+            return;
+          }
+          const relDir = path.join('webapp', 'uploads', uid);
+          const absDir = path.resolve(ROOT, relDir);
+          fs.mkdirSync(absDir, { recursive: true });
+          const outFile = `${Date.now()}_${safeName}`;
+          const absPath = path.join(absDir, outFile);
+          fs.writeFileSync(absPath, buf);
+          const base = clean(WEBAPP_URL || '').replace(/\/+$/, '');
+          const publicUrl = base ? `${base}/uploads/${uid}/${outFile}` : `/uploads/${uid}/${outFile}`;
+          sendJson(res, 200, {
+            ok: true,
+            original_filename: rawName,
+            file_size: buf.length,
+            mime_type: clean(req.headers['content-type'] || 'application/octet-stream'),
+            local_path: absPath,
+            public_url: publicUrl,
+            validation_status: 'passed',
+            validation_meta: vRes.meta || {},
+          });
+        });
+        return;
+      }
       if (u.pathname === '/api/new-release' && req.method === 'POST') {
         const incomingSecret = clean(
           req.headers['x-cxrner-secret'] ||

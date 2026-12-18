@@ -80,8 +80,13 @@ async function run() {
   assert.equal(validateCover(makeJpgBuffer(1000, 1000), 'cover.jpg', 1024 * 1024).ok, false, '1000x1000 JPG should fail');
   assert.equal(validateCover(makeJpgBuffer(3000, 3000), 'cover.jpg', 25 * 1024 * 1024).ok, false, '>20MB JPG should fail');
 
-  // 2. WAV validation
+  // 2. WAV validation (incl. empty PAD/JUNK chunk before fmt & RF64)
   assert.equal(validateWav(makeWavBuffer(44100, 16, 2), 't.wav', 1024).ok, true, '44100/16/stereo WAV should pass');
+  const wavWithZeroChunk = Buffer.concat([
+    Buffer.from('RIFF\x34\x00\x00\x00WAVEJUNK\x00\x00\x00\x00', 'latin1'),
+    makeWavBuffer(44100, 16, 2).subarray(12),
+  ]);
+  assert.equal(validateWav(wavWithZeroChunk, 'junk.wav', 1024).ok, true, 'WAV with 0-byte JUNK chunk before fmt should pass');
   assert.equal(validateWav(makeWavBuffer(48000, 16, 2), 't.wav', 1024).ok, false, '48000Hz WAV should fail');
   assert.equal(validateWav(makeWavBuffer(44100, 24, 2), 't.wav', 1024).ok, false, '24-bit WAV should fail');
   assert.equal(validateWav(makeWavBuffer(44100, 16, 1), 't.wav', 1024).ok, false, 'Mono WAV should fail');

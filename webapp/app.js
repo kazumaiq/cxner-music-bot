@@ -633,15 +633,57 @@
   const wizV4 = {
     tracks: [{ title: '', subname: '', version: 'Original', explicit: false, has_vocals: true, is_instrumental: false, wavMeta: null, wavName: '' }],
     coverMeta: null,
+    coverUrl: '',
     proofCount: 0,
+    filesManifest: [],
     directory: { artists: [], contributors: [] },
   };
+
+  async function uploadV4FileToBot(file, kind, trackIndex = null) {
+    const res = await fetch(`/api/webapp/v4/upload?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      headers: {
+        'x-telegram-init-data': getInitData(),
+        'x-file-kind': kind,
+        'x-file-name': encodeURIComponent(file.name),
+        'content-type': file.type || 'application/octet-stream',
+      },
+      body: file,
+    });
+    const json = await res.json();
+    if (!res.ok || !json.ok) {
+      throw new Error(json.error || 'Ошибка загрузки файла');
+    }
+    const item = {
+      id: `${kind}_${trackIndex ?? 0}_${Date.now()}`,
+      file_type: kind,
+      track_index: trackIndex,
+      original_filename: json.original_filename || file.name,
+      mime_type: json.mime_type || file.type,
+      file_size: json.file_size || file.size,
+      local_path: json.local_path || '',
+      public_url: json.public_url || '',
+      upload_method: 'telegram',
+      validation_status: json.validation_status || 'passed',
+      validation_meta: json.validation_meta || {},
+    };
+    if (kind === 'proof') {
+      wizV4.filesManifest.push(item);
+    } else {
+      wizV4.filesManifest = [
+        ...wizV4.filesManifest.filter((x) => !(x.file_type === kind && x.track_index === trackIndex)),
+        item,
+      ];
+    }
+    return item;
+  }
 
   function inspectWavHeaderClient(buf) {
     const view = new Uint8Array(buf);
     if (view.length < 44) return { ok: false, error: 'Файл слишком мал для WAV' };
     const str = (o, n) => String.fromCharCode(...view.slice(o, o + n));
-    if (str(0, 4) !== 'RIFF' || str(8, 4) !== 'WAVE') return { ok: false, error: 'Файл не является RIFF/WAVE' };
+    const h4 = str(0, 4);
+    if ((h4 !== 'RIFF' && h4 !== 'RF64') || str(8, 4) !== 'WAVE') return { ok: false, error: 'Файл не является RIFF/WAVE' };
     let off = 12;
     const dv = new DataView(buf);
     while (off + 8 <= view.length) {
@@ -657,7 +699,9 @@
         if (ch !== 2) errs.push(`Каналы: ${ch} (нужно Stereo)`);
         return errs.length ? { ok: false, error: errs.join('; ') } : { ok: true, sampleRate: sr, bitsPerSample: bps, channels: ch };
       }
-      off += 8 + sz + (sz % 2);
+      const adv = 8 + sz + (sz % 2);
+      if (adv < 8) break;
+      off += adv;
     }
     return { ok: false, error: 'Не найден fmt-блок WAV' };
   }
@@ -754,7 +798,19 @@
           const buf = await f.slice(0, 65536).arrayBuffer();
           const chk = inspectWavHeaderClient(buf);
           wizV4.tracks[idx].wavMeta = chk;
-          wizV4.tracks[idx].wavName = chk.ok ? `✅ ${f.name} (44100/16/Stereo)` : `❌ ${f.name}: ${chk.error}`;
+          if (!chk.ok) {
+            wizV4.tracks[idx].wavName = `❌ ${f.name}: ${chk.error}`;
+            renderWizTracks();
+            return;
+          }
+          wizV4.tracks[idx].wavName = `⏳ Загрузка ${f.name}…`;
+          renderWizTracks();
+          try {
+            await uploadV4FileToBot(f, 'wav', idx);
+            wizV4.tracks[idx].wavName = `✅ ${f.name} (44100/16/Stereo загружен)`;
+          } catch (err) {
+            wizV4.tracks[idx].wavName = `❌ ${err.message}`;
+          }
           renderWizTracks();
         }
       });
@@ -768,33 +824,92 @@
         }
       });
     }
+    const methodSel = $('#wizTransferMethod');
+    if (methodSel && !methodSel.dataset.bound) {
+      methodSel.dataset.bound = '1';
+      const syncMethodUi = () => {
+        const isCloud = methodSel.value === 'cloud';
+        $('#wizCloudWrap')?.classList.toggle('is-hidden', !isCloud);
+        $('#wizCoverUploadWrap')?.classList.toggle('is-hidden', isCloud);
+        $('#wizProofUploadWrap')?.classList.toggle('is-hidden', isCloud);
+      };
+      methodSel.addEventListener('change', syncMethodUi);
+      syncMethodUi();
+    }
+    const typeSel = $('#wizType');
+    if (typeSel && !typeSel.dataset.bound) {
+      typeSel.dataset.bound = '1';
+      typeSel.addEventListener('change', renderWizTracks);
+    }
+    const newYandexBtn = $('#wizNewYandexCardBtn');
+    if (newYandexBtn && !newYandexBtn.dataset.bound) {
+      newYandexBtn.dataset.bound = '1';
+      newYandexBtn.addEventListener('click', () => {
+        if ($('#wizYandex')) $('#wizYandex').value = 'Создать новую карточку';
+      });
+    }
+    const sameAuthorBtn = $('#wizSameAuthorBtn');
+    if (sameAuthorBtn && !sameAuthorBtn.dataset.bound) {
+      sameAuthorBtn.dataset.bound = '1';
+      sameAuthorBtn.addEventListener('click', () => {
+        const fio = $('#wizFio')?.value?.trim() || $('#wizNick')?.value?.trim() || '';
+        if (!fio) return toast('Сначала введи псевдоним или ФИО артиста');
+        if ($('#wizComposer')) $('#wizComposer').value = fio;
+        if ($('#wizLyricist')) $('#wizLyricist').value = fio;
+        if ($('#wizProducer')) $('#wizProducer').value = fio;
+        toast('Авторы заполнены!');
+      });
+    }
     const coverInput = $('#wizCoverFile');
     if (coverInput && !coverInput.dataset.bound) {
       coverInput.dataset.bound = '1';
       coverInput.addEventListener('change', async (e) => {
         const f = e.target.files?.[0];
         if (!f) return;
+        const st = $('#wizCoverCheckStatus');
         const buf = await f.slice(0, 262144).arrayBuffer();
         const chk = inspectJpgHeaderClient(buf, f.size);
         wizV4.coverMeta = chk;
-        const st = $('#wizCoverCheckStatus');
-        if (st) st.textContent = chk.ok ? `✅ ${f.name}: 3000×3000 JPG принят` : `❌ ${chk.error}`;
+        if (!chk.ok) {
+          if (st) st.textContent = `❌ ${chk.error}`;
+          return;
+        }
+        if (st) st.textContent = `⏳ Загрузка ${f.name}…`;
+        try {
+          const item = await uploadV4FileToBot(f, 'cover');
+          wizV4.coverUrl = item.public_url || '';
+          if (st) st.textContent = `✅ ${f.name}: 3000×3000 JPG загружен`;
+        } catch (err) {
+          if (st) st.textContent = `❌ ${err.message}`;
+        }
       });
     }
     const proofInput = $('#wizProofFiles');
     if (proofInput && !proofInput.dataset.bound) {
       proofInput.dataset.bound = '1';
-      proofInput.addEventListener('change', (e) => {
-        wizV4.proofCount = (e.target.files || []).length;
+      proofInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
         const st = $('#wizProofCheckStatus');
-        if (st) st.textContent = wizV4.proofCount ? `✅ Выбрано файлов: ${wizV4.proofCount}` : '';
+        if (!files.length) return;
+        if (st) st.textContent = `⏳ Загрузка (${files.length} шт.)…`;
+        let okCount = 0;
+        for (const f of files) {
+          try {
+            await uploadV4FileToBot(f, 'proof');
+            okCount += 1;
+          } catch (err) {
+            toast(`${f.name}: ${err.message}`);
+          }
+        }
+        wizV4.proofCount = okCount;
+        if (st) st.textContent = okCount ? `✅ Загружено скриншотов: ${okCount}` : '❌ Не удалось загрузить';
       });
     }
   }
 
   function setWizardStep(step) {
     initV4WizardControls();
-    state.wizardStep = Math.max(1, Math.min(6, step));
+    state.wizardStep = Math.max(1, Math.min(5, step));
     $$('.wizard-pane').forEach((p) => p.classList.toggle('is-hidden', Number(p.dataset.step) !== state.wizardStep));
     $$('#wizardStepper .step-dot').forEach((d) => {
       const s = Number(d.dataset.step);
@@ -802,18 +917,18 @@
       d.classList.toggle('is-done', s < state.wizardStep);
     });
     $('#wizPrevBtn').classList.toggle('is-hidden', state.wizardStep === 1);
-    $('#wizNextBtn').classList.toggle('is-hidden', state.wizardStep === 6);
-    $('#wizSubmitBtn').classList.toggle('is-hidden', state.wizardStep !== 6);
+    $('#wizNextBtn').classList.toggle('is-hidden', state.wizardStep === 5);
+    $('#wizSubmitBtn').classList.toggle('is-hidden', state.wizardStep !== 5);
     if (state.wizardStep === 2 && wizV4.tracks.length === 1 && !wizV4.tracks[0].title && $('#wizName')?.value) {
       wizV4.tracks[0].title = $('#wizName').value.trim();
       renderWizTracks();
     }
-    if (state.wizardStep === 6) renderWizardReview();
+    if (state.wizardStep === 5) renderWizardReview();
   }
 
   function validateWizardStep(step) {
+    const method = $('#wizTransferMethod')?.value || 'telegram';
     if (step === 1) {
-      const method = $('#wizTransferMethod')?.value || 'cloud';
       if (method === 'cloud' && !/^https?:\/\//i.test($('#wizCloudUrl')?.value?.trim() || '')) {
         return toast('Укажи корректную ссылку на облачную папку') || false;
       }
@@ -821,15 +936,23 @@
       if (!$('#wizName').value.trim()) return toast('Введи название релиза') || false;
       if (!$('#wizGenre').value.trim()) return toast('Укажи жанр') || false;
       if (!$('#wizDate').value.trim()) return toast('Укажи планируемую дату релиза') || false;
+      if (method === 'telegram' && !wizV4.filesManifest.some((f) => f.file_type === 'cover')) {
+        return toast('Загрузи обложку (JPG 3000×3000)') || false;
+      }
     } else if (step === 2) {
       if (!wizV4.tracks.length || wizV4.tracks.some((t) => !t.title.trim())) {
         return toast('Заполни название каждого трека') || false;
       }
+      if (method === 'telegram') {
+        const wavCount = wizV4.filesManifest.filter((f) => f.file_type === 'wav').length;
+        if (wavCount < wizV4.tracks.length) {
+          return toast('Загрузи WAV-файл для каждого трека') || false;
+        }
+      }
     } else if (step === 3) {
-      if (!$('#wizNick').value.trim()) return toast('Введи никнейм основного артиста') || false;
+      if (!$('#wizNick').value.trim()) return toast('Введи псевдоним артиста') || false;
     } else if (step === 5) {
-      const ok = $('#wizRightAudio')?.checked && $('#wizRightCover')?.checked && $('#wizRightAuthor')?.checked && $('#wizRightOffer')?.checked;
-      if (!ok) return toast('Подтверди все 4 юридических пункта') || false;
+      if (!$('#wizRightConfirm')?.checked) return toast('Подтверди права и согласие с офертой') || false;
     }
     return true;
   }
@@ -837,12 +960,11 @@
   function renderWizardReview() {
     const fd = new FormData($('#releaseWizardForm'));
     const pairs = [
-      ['Передача файлов', fd.get('transfer_method') === 'cloud' ? `Облако: ${fd.get('cloud_url')}` : 'Прямая загрузка в Telegram'],
+      ['Передача файлов', fd.get('transfer_method') === 'cloud' ? `Облако: ${fd.get('cloud_url')}` : `Загружено файлов: ${wizV4.filesManifest.length}`],
       ['Формат', fd.get('type')],
       ['Название', `${fd.get('name') || ''} ${fd.get('subname') ? `(${fd.get('subname')})` : ''}`],
       ['Жанр / Язык', `${fd.get('genre') || '—'} / ${fd.get('meta_lang') || 'Русский'}`],
       ['Дата релиза', fd.get('date')],
-      ['Publisher', 'CXRNER MUSIC'],
       ['Артист', fd.get('nick')],
       ['Треков', String(wizV4.tracks.length)],
     ];
@@ -2381,9 +2503,10 @@
             fio: fd.get('fio'),
             tg: fd.get('tg'),
             yandex: fd.get('yandex'),
-            cover_url: fd.get('cover_url'),
-            link: fd.get('cloud_url') || fd.get('cover_url') || '',
+            cover_url: wizV4.coverUrl || fd.get('cover_url') || '',
+            link: fd.get('cloud_url') || wizV4.coverUrl || '',
             comment: fd.get('comment'),
+            files_manifest: wizV4.filesManifest,
             tracks: wizV4.tracks.map((t, i) => ({
               track_number: i + 1,
               title: t.title,
@@ -2413,10 +2536,10 @@
               lyrics_text: fd.get('lyrics') || '',
             },
             rights: {
-              audio_rights: Boolean($('#wizRightAudio')?.checked),
-              cover_rights: Boolean($('#wizRightCover')?.checked),
-              authorship_confirmed: Boolean($('#wizRightAuthor')?.checked),
-              offer_accepted: Boolean($('#wizRightOffer')?.checked),
+              audio_rights: Boolean($('#wizRightConfirm')?.checked),
+              cover_rights: Boolean($('#wizRightConfirm')?.checked),
+              authorship_confirmed: Boolean($('#wizRightConfirm')?.checked),
+              offer_accepted: Boolean($('#wizRightConfirm')?.checked),
             },
           },
         });
